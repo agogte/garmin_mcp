@@ -5,14 +5,29 @@ from pathlib import Path
 
 from .conftest import FAKE_TOKEN
 
-SRC = Path(__file__).resolve().parents[1] / "src"
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+WEB = ROOT / "web" / "src"
 URL = re.compile(r"https?://([A-Za-z0-9.-]+)")
+LOOPBACK = {"127.0.0.1", "localhost"}
+
+
+def _hosts(paths):
+    return {host for path in paths for host in URL.findall(path.read_text())}
 
 
 def test_source_only_references_garmin_hosts():
-    hosts = {host for path in SRC.rglob("*.py") for host in URL.findall(path.read_text())}
-    offenders = {h for h in hosts if not (h == "garmin.com" or h.endswith(".garmin.com"))}
+    hosts = _hosts(SRC.rglob("*.py"))
+    offenders = {h for h in hosts if not (h == "garmin.com" or h.endswith(".garmin.com") or h in LOOPBACK)}
     assert not offenders, f"non-Garmin hosts in src/: {offenders}"
+
+
+def test_dashboard_ui_loads_nothing_remote():
+    files = [p for p in WEB.rglob("*") if p.suffix in {".ts", ".svelte", ".css", ".html"}]
+    files.append(ROOT / "web" / "index.html")
+    assert files
+    offenders = _hosts(files) - LOOPBACK
+    assert not offenders, f"the dashboard UI references remote hosts: {offenders}"
 
 
 def test_server_never_handles_passwords():

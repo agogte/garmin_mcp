@@ -61,7 +61,7 @@ flowchart LR
 2. Your MCP client launches `garmin-mcp` over stdio. The server resumes from the token file and auto-refreshes it; it has no code path that accepts a password.
 3. Each tool call becomes one or more requests to Garmin's API, and the result comes back as structured JSON.
 
-See [SECURITY.md](SECURITY.md) for the full threat model and dependency audit.
+See [SECURITY.md](SECURITY.md) for the full threat model and dependency audit, and [docs/design.md](docs/design.md) for the architecture, metric definitions and dashboard design system.
 
 ## Quick start
 
@@ -86,6 +86,30 @@ Then add the server to your client's MCP config. It needs no arguments and **no 
 ```
 
 Restart your client and ask it something like *"What was my sleep score and resting HR this week?"*
+
+### With Docker
+
+Prefer containers? You only need Docker; there's no Python or Node to install.
+
+```bash
+docker compose run --rm login     # one-time Garmin login (MFA supported, password not stored)
+docker compose up -d              # dashboard at http://127.0.0.1:8765
+```
+
+To use the MCP server from a client, point it at the container:
+
+```json
+{
+  "mcpServers": {
+    "garmin": {
+      "command": "docker",
+      "args": ["compose", "-f", "/path/to/garmin_mcp/compose.yaml", "run", "--rm", "-i", "mcp"]
+    }
+  }
+}
+```
+
+Tokens and the dashboard cache stay in `~/.garmin_mcp` on your machine, mounted into the container; nothing secret goes into the image. The container runs as your user, on a read-only filesystem with every Linux capability dropped, and the dashboard port is published on `127.0.0.1` only. On Linux, set `GARMIN_UID=$(id -u)` and `GARMIN_GID=$(id -g)` so the container can read your token file.
 
 ## Tools
 
@@ -128,10 +152,28 @@ A compact, validated step format. Each step ends after `duration_s`, after `dist
 
 Invalid workouts, like a repeat with no steps or both a duration and a distance, are rejected before anything is sent to Garmin.
 
+## Dashboard
+
+A local analytics dashboard for the things Garmin Connect doesn't show you. Start it with `./run dashboard`, then open http://127.0.0.1:8765.
+
+| View | What it shows |
+|---|---|
+| **Form** | Fitness (42-day load), fatigue (7-day load) and form, with zones from fresh to overreaching. Days where Garmin reported no training load are backfilled from heart-rate zones, calibrated against your own activities. |
+| **Efficiency** | Meters per heartbeat on easy runs (aerobic) and hard sessions (anaerobic), each with a rolling 6-week median and the change against the 6 weeks before. |
+| **Year** | Year in review: distance, time, elevation, streaks, longest run, earliest start, distance by month, year-over-year pace, and time by sport. |
+| **Shoes** | Mileage per pair against its limit, with a projected retirement date from your recent weekly volume. |
+| **Records** | Personal bests (1K to marathon, longest run) with pace, plus step and streak records. |
+
+Every chart has hover details, arrow-key exploration and a data table. The UI follows your system's light or dark mode and works at phone width.
+
+The design system, metric definitions and motion specs are in [docs/design.md](docs/design.md). It's built with Svelte 5, TypeScript and Vite, with hand-drawn SVG charts and physically modeled spring animation; there's no chart or animation library. The Python side ([`src/garmin_mcp/dashboard`](src/garmin_mcp/dashboard)) syncs from Garmin, caches the data and computes the metrics. It binds to `127.0.0.1` only, rejects requests whose `Host` header isn't its own, needs a custom header for the one write request, and serves a Content-Security-Policy that blocks every remote resource. See [SECURITY.md](SECURITY.md#dashboard).
+
 ## Commands
 
 ```bash
 ./run                              # setup + start (interactive)
+./run dashboard                    # build the UI and open the local dashboard (needs Node.js)
+docker compose up -d               # or run the dashboard in Docker
 ./run --help
 uv run garmin-mcp-login            # (re)login; only needed if Garmin expires your session
 uv run garmin-mcp-login --check    # verify the saved session
@@ -142,9 +184,13 @@ uv run garmin-mcp-login --logout   # delete local tokens
 
 ```bash
 uv sync
-uv run pytest          # 47 tests, no network: fake Garmin client + in-memory MCP client
+uv run pytest          # 64 tests, no network: fake Garmin client + in-memory MCP client
 uv run ruff check . && uv run ruff format --check .
 uv run pyright
+
+cd web && npm ci
+npm run dev            # UI with hot reload at 127.0.0.1:5173 (run `uv run garmin-dashboard` alongside for the API)
+npm run check          # svelte-check, strict TypeScript
 ```
 
 ```
@@ -152,14 +198,18 @@ src/garmin_mcp/
   server.py     MCP server and tool definitions
   workouts.py   step format → Garmin workout JSON
   auth.py       token-only session resume + interactive login CLI
-tests/          workout builder, tools, auth, privacy-boundary tests
+  dashboard/    local dashboard: Garmin sync + cache, metrics, 127.0.0.1 server
+web/            dashboard UI (Svelte 5, TypeScript, Vite)
+docs/design.md  architecture, metrics and design system
+Dockerfile, compose.yaml
+tests/          workout builder, tools, auth, dashboard, privacy-boundary tests
 ```
 
-CI runs lint, format, type check and tests on Ubuntu and macOS for Python 3.12–3.14, plus a gitleaks secret scan.
+CI runs lint, format, type check and tests on Ubuntu and macOS for Python 3.12–3.14, type-checks and builds the dashboard UI, builds and smoke-tests the Docker image, and runs a gitleaks secret scan.
 
 ## Roadmap
 
-- **Local analytics dashboard** (`localhost` only): a fitness/fatigue/form chart with race-day projection, heat-adjusted efficiency trends, aerobic decoupling, critical pace/power curves, recovery correlations, route heatmaps, and street coverage.
+- **More dashboard views:** race-day form projection, heat-adjusted efficiency, aerobic decoupling, critical pace/power curves, recovery correlations, route heatmaps, and street coverage.
 - **Training-plan builder:** generate a periodized block, push it to the watch, and score how well you executed each session.
 
 ## Disclaimer

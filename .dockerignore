@@ -1,0 +1,21 @@
+# Never send secrets or local state into the build context.
+.env
+.env.*
+.garmin_mcp/
+*garmin_tokens*.json
+run.local
+
+# Rebuilt inside the image
+.venv/
+web/node_modules/
+src/garmin_mcp/dashboard/static/
+**/__pycache__/
+*.py[oc]
+dist/
+build/
+
+# Not needed in the image
+# Hidden files and folders: VCS, CI, editor and tool settings
+.*
+tests/
+docs/
