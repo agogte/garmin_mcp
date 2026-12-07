@@ -58,7 +58,7 @@ flowchart LR
 2. Votre client MCP lance `garmin-mcp` via stdio. Le serveur reprend la session à partir du fichier de jetons et le rafraîchit automatiquement ; aucun chemin de code n'accepte de mot de passe.
 3. Chaque appel d'outil devient une ou plusieurs requêtes vers l'API de Garmin, et le résultat revient sous forme de JSON structuré.
 
-Le modèle de menace complet et l'audit des dépendances sont dans [SECURITY.md](SECURITY.md) (en anglais).
+Le modèle de menace complet et l'audit des dépendances sont dans [SECURITY.md](SECURITY.md) ; l'architecture, la définition des indicateurs et le système de design du tableau de bord sont dans [docs/design.md](docs/design.md) (en anglais).
 
 ## Démarrage rapide
 
@@ -83,6 +83,30 @@ Ajoutez ensuite le serveur à la configuration MCP de votre client. Il ne prend 
 ```
 
 Redémarrez votre client et demandez-lui par exemple : *« Quels étaient mon score de sommeil et ma FC au repos cette semaine ? »*
+
+### Avec Docker
+
+Vous préférez les conteneurs ? Il suffit de Docker, sans Python ni Node à installer.
+
+```bash
+docker compose run --rm login     # connexion Garmin unique (MFA prise en charge, mot de passe non enregistré)
+docker compose up -d              # tableau de bord sur http://127.0.0.1:8765
+```
+
+Pour utiliser le serveur MCP depuis un client, pointez-le vers le conteneur :
+
+```json
+{
+  "mcpServers": {
+    "garmin": {
+      "command": "docker",
+      "args": ["compose", "-f", "/chemin/vers/garmin_mcp/compose.yaml", "run", "--rm", "-i", "mcp"]
+    }
+  }
+}
+```
+
+Les jetons et le cache du tableau de bord restent dans `~/.garmin_mcp` sur votre machine, montés dans le conteneur : aucun secret n'entre dans l'image. Le conteneur tourne avec votre utilisateur, sur un système de fichiers en lecture seule et sans aucune capacité Linux, et le port du tableau de bord n'est publié que sur `127.0.0.1`. Sous Linux, définissez `GARMIN_UID=$(id -u)` et `GARMIN_GID=$(id -g)` pour que le conteneur puisse lire votre fichier de jetons.
 
 ## Outils
 
@@ -125,10 +149,28 @@ Un format d'étapes compact et validé. Chaque étape se termine après `duratio
 
 Les séances invalides, comme une répétition sans étapes ou une étape avec à la fois une durée et une distance, sont rejetées avant tout envoi vers Garmin.
 
+## Tableau de bord
+
+Un tableau de bord d'analyse local pour ce que Garmin Connect ne montre pas. Lancez-le avec `./run dashboard`, puis ouvrez http://127.0.0.1:8765.
+
+| Vue | Ce qu'elle montre |
+|---|---|
+| **Forme** | Condition (charge sur 42 jours), fatigue (charge sur 7 jours) et fraîcheur, avec des zones allant de « frais » à « surmenage ». Les jours où Garmin n'a pas fourni de charge d'entraînement sont complétés à partir des zones de fréquence cardiaque, étalonnées sur vos propres activités. |
+| **Efficacité** | Mètres parcourus par battement cardiaque sur les sorties faciles (aérobie) et les séances intenses (anaérobie), avec une médiane glissante sur 6 semaines et l'évolution par rapport aux 6 semaines précédentes. |
+| **Année** | Bilan de l'année : distance, temps, dénivelé, séries, plus longue sortie, départ le plus matinal, distance par mois, comparaison d'une année sur l'autre et temps par sport. |
+| **Chaussures** | Kilométrage de chaque paire par rapport à sa limite, avec une date de remplacement estimée d'après votre volume hebdomadaire récent. |
+| **Records** | Records personnels (du 1 km au marathon, plus longue sortie) avec l'allure, ainsi que les records de pas et de séries. |
+
+Chaque graphique affiche des détails au survol, se parcourt aux flèches du clavier et propose un tableau de données. L'interface suit le mode clair ou sombre du système et fonctionne sur téléphone.
+
+Le système de design, la définition des indicateurs et les paramètres d'animation sont décrits dans [docs/design.md](docs/design.md). Il est construit avec Svelte 5, TypeScript et Vite : graphiques SVG dessinés à la main et animations à ressorts modélisées physiquement, sans bibliothèque de graphiques ni d'animation. La partie Python ([`src/garmin_mcp/dashboard`](src/garmin_mcp/dashboard)) synchronise les données depuis Garmin, les met en cache et calcule les indicateurs. Elle n'écoute que sur `127.0.0.1`, refuse toute requête dont l'en-tête `Host` n'est pas le sien, exige un en-tête personnalisé pour la seule requête d'écriture et envoie une Content-Security-Policy qui bloque toute ressource distante. Voir [SECURITY.md](SECURITY.md#dashboard).
+
 ## Commandes
 
 ```bash
 ./run                              # installation + démarrage (interactif)
+./run dashboard                    # compile l'interface et ouvre le tableau de bord local (Node.js requis)
+docker compose up -d               # ou lance le tableau de bord dans Docker
 ./run --help
 uv run garmin-mcp-login            # (re)connexion ; utile seulement si Garmin fait expirer votre session
 uv run garmin-mcp-login --check    # vérifie la session enregistrée
@@ -139,9 +181,13 @@ uv run garmin-mcp-login --logout   # supprime les jetons locaux
 
 ```bash
 uv sync
-uv run pytest          # 47 tests, sans réseau : faux client Garmin + client MCP en mémoire
+uv run pytest          # 64 tests, sans réseau : faux client Garmin + client MCP en mémoire
 uv run ruff check . && uv run ruff format --check .
 uv run pyright
+
+cd web && npm ci
+npm run dev            # interface avec rechargement à chaud sur 127.0.0.1:5173 (lancez `uv run garmin-dashboard` en parallèle pour l'API)
+npm run check          # svelte-check, TypeScript strict
 ```
 
 ```
@@ -149,14 +195,18 @@ src/garmin_mcp/
   server.py     serveur MCP et définition des outils
   workouts.py   format d'étapes → JSON de séance Garmin
   auth.py       reprise de session par jeton + CLI de connexion interactive
-tests/          tests du générateur de séances, des outils, de l'auth et de la frontière de confidentialité
+  dashboard/    tableau de bord local : synchro Garmin + cache, indicateurs, serveur 127.0.0.1
+web/            interface du tableau de bord (Svelte 5, TypeScript, Vite)
+docs/design.md  architecture, indicateurs et système de design
+Dockerfile, compose.yaml
+tests/          tests du générateur de séances, des outils, de l'auth, du tableau de bord et de la frontière de confidentialité
 ```
 
-La CI lance le lint, la vérification du formatage, le contrôle de types et les tests sur Ubuntu et macOS pour Python 3.12 à 3.14, ainsi qu'une recherche de secrets avec gitleaks.
+La CI lance le lint, la vérification du formatage, le contrôle de types et les tests sur Ubuntu et macOS pour Python 3.12 à 3.14, vérifie les types et compile l'interface du tableau de bord, construit et teste l'image Docker, et recherche les secrets avec gitleaks.
 
 ## Feuille de route
 
-- **Tableau de bord d'analyse local** (`localhost` uniquement) : courbe forme/fatigue/fraîcheur avec projection au jour de la course, tendances d'efficacité corrigées de la chaleur, découplage aérobie, courbes d'allure et de puissance critiques, corrélations de récupération, carte de chaleur des parcours et couverture des rues.
+- **Nouvelles vues du tableau de bord :** projection de la forme au jour de la course, efficacité corrigée de la chaleur, découplage aérobie, courbes d'allure et de puissance critiques, corrélations de récupération, carte de chaleur des parcours et couverture des rues.
 - **Générateur de plans d'entraînement :** générer un bloc périodisé, l'envoyer sur la montre et évaluer la qualité d'exécution de chaque séance.
 
 ## Avertissement

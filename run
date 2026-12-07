@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # garmin-mcp launcher.
 #
-#   ./run          Interactive: sync deps, log in to Garmin if needed, install the
-#                  server to ~/.local/bin, register it with your MCP clients, then
-#                  run it until you press c (or Ctrl-C).
-#   ./run --help   Show this help.
+#   ./run            Interactive: sync deps, log in to Garmin if needed, install the
+#                    server to ~/.local/bin, register it with your MCP clients, then
+#                    run it until you press c (or Ctrl-C).
+#   ./run dashboard  Build the analytics UI and open it at http://127.0.0.1:8765
+#                    (local only). Needs Node.js.
+#   ./run --help     Show this help.
 #
 # When an MCP client launches this script non-interactively, it just starts the
 # server. Everything runs on this machine. Your Garmin password is only typed
@@ -14,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 
@@ -24,6 +26,24 @@ export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.carg
 if ! command -v uv >/dev/null 2>&1; then
   echo "uv is required: https://docs.astral.sh/uv/" >&2
   exit 1
+fi
+
+if [[ "${1:-}" == "dashboard" ]]; then
+  if ! command -v npm >/dev/null 2>&1; then
+    echo "The dashboard UI needs Node.js (npm): https://nodejs.org/" >&2
+    exit 1
+  fi
+  echo "==> Syncing dependencies"
+  uv sync --quiet
+  echo "==> Building dashboard UI"
+  (cd web && npm ci --no-audit --no-fund --loglevel=error && npm run --silent build -- --logLevel warn)
+  echo "==> Checking Garmin session"
+  if ! uv run --quiet garmin-mcp-login --check; then
+    echo "==> No valid Garmin session; starting one-time login (password is not stored)"
+    uv run --quiet garmin-mcp-login
+  fi
+  shift
+  exec uv run --quiet garmin-dashboard "$@"
 fi
 
 # Launched by an MCP client: stdout is the protocol channel, so no chatter.

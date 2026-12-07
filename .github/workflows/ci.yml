@@ -33,6 +33,40 @@ jobs:
       - name: Test
         run: uv run pytest -q
 
+  dashboard-ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npm run check
+      - name: Build
+        run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker compose build
+      - name: Smoke test
+        run: |
+          mkdir -p "$RUNNER_TEMP/garmin-data"
+          export GARMIN_DATA_DIR="$RUNNER_TEMP/garmin-data" GARMIN_UID="$(id -u)" GARMIN_GID="$(id -g)"
+          docker compose up -d dashboard
+          for i in $(seq 20); do curl -fs http://127.0.0.1:8765/api/status && break; sleep 1; done
+          curl -fs http://127.0.0.1:8765/ | grep -q '<div id="app">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example:8765' http://127.0.0.1:8765/api/status)" = 421
+          docker compose down
+
   secret-scan:
     runs-on: ubuntu-latest
     permissions:

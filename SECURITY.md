@@ -29,6 +29,26 @@ Dependency audit notes (garminconnect 0.3.16, mcp 2.2.0):
 
 CI enforces part of this: `tests/test_boundary.py` fails if any non-Garmin host appears in `src/`, if the server module handles passwords, or if a token shows up in any tool output. Every push also runs `gitleaks` against the full git history.
 
+## Dashboard
+
+`garmin-dashboard` (started by `./run dashboard`) is a small HTTP server for the local analytics UI.
+
+- **Loopback only.** It binds to `127.0.0.1`, so nothing else on your network can reach it.
+- **DNS-rebinding defense.** Requests whose `Host` header isn't `127.0.0.1:<port>` or `localhost:<port>` are refused, so a malicious web page can't read your data through a rebound domain.
+- **CSRF defense.** The only state-changing request (start a sync) requires a custom `X-Garmin-Dashboard` header and a same-origin `Origin`. Browsers won't send either from another site without a CORS preflight, which the server never approves.
+- **No remote resources.** A strict Content-Security-Policy (`default-src 'none'`, scripts only from the server itself) blocks remote scripts, fonts, images and connections. The UI has no CDN dependencies, analytics or fonts, and `tests/test_boundary.py` fails if any remote host appears in its source.
+- **Private cache.** Synced data is saved to `~/.garmin_mcp/cache/dashboard.json` (0600, in a 0700 folder) so the page loads instantly. Only the activity fields the charts use are kept; names, device IDs and profile-image URLs are dropped. It holds no tokens, and you can delete it at any time.
+- **Same login.** The dashboard reuses the session token from `garmin-mcp-login` and never handles a password.
+
+## Docker
+
+The image (`Dockerfile`, `compose.yaml`) is built to hold no secrets:
+
+- Tokens and the dashboard cache live in `~/.garmin_mcp` on the host, bind-mounted at `/data`. `.dockerignore` keeps `.env` files, token files and local state out of the build context.
+- The container runs as your user (non-root), with a read-only root filesystem, every Linux capability dropped and `no-new-privileges`.
+- Compose publishes the dashboard on `127.0.0.1` only. Inside its own network namespace the server listens on `0.0.0.0` so the port mapping can reach it, and the `Host` check still accepts only `127.0.0.1` and `localhost`.
+- Base images are pinned by digest and updated by Dependabot.
+
 ## Working with AI agents
 
 - **Never paste your Garmin password into a chat.** Only type it into the `./run` / `garmin-mcp-login` prompt in your own terminal.
@@ -42,7 +62,7 @@ macOS privacy protection (TCC) stops desktop apps from executing files under `~/
 
 ## Revoking access
 
-1. `uv run garmin-mcp-login --logout` deletes the local token file.
+1. `uv run garmin-mcp-login --logout` deletes the local token file. Delete `~/.garmin_mcp/cache/` too if you've used the dashboard.
 2. To also invalidate the session on Garmin's side, change your Garmin password, or sign out of all sessions in your Garmin account security settings.
 
 ## Reporting a vulnerability

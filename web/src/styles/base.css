@@ -1,0 +1,151 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--label);
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: -0.011em;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ---------------------------------------------------------------- type scale */
+
+.t-hero {
+  font-family: var(--font-display);
+  font-size: clamp(56px, 9vw, 88px);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+.t-title-1 {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 600;
+  letter-spacing: -0.028em;
+}
+.t-title-2 {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+.t-headline {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+.t-body {
+  font-size: 17px;
+  line-height: 28px;
+  letter-spacing: -0.016em;
+}
+.t-callout {
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: -0.009em;
+}
+.t-footnote {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.004em;
+}
+.t-eyebrow {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.secondary {
+  color: var(--label-2);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------- surfaces */
+
+.card {
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+  padding: var(--sp-6);
+}
+@supports (corner-shape: squircle) {
+  .card,
+  .tile {
+    corner-shape: squircle;
+    border-radius: calc(var(--r-card) * 1.6);
+  }
+  .tile {
+    border-radius: calc(var(--r-tile) * 1.6);
+  }
+}
+@media (max-width: 640px) {
+  .card {
+    padding: var(--sp-5);
+    border-radius: var(--r-tile);
+  }
+}
+
+/* Press feedback: lands on pointer-down, commits on release (native button semantics). */
+.pressable {
+  transition: transform var(--spring-snappy-dur) var(--spring-snappy);
+}
+.pressable:active {
+  transform: scale(0.97);
+  transition-duration: var(--press-dur);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}

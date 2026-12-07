@@ -14,3 +14,7 @@ wheels/
 .env.*
 .garmin_mcp/
 *garmin_tokens*.json
+
+# Dashboard UI: dependencies and build output (built by ./run dashboard)
+web/node_modules/
+src/garmin_mcp/dashboard/static/

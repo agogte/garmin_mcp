@@ -1,0 +1,48 @@
+# docker compose up -d                          dashboard at http://127.0.0.1:8765
+# docker compose run --rm login                 one-time Garmin login (password is not stored)
+# docker compose run --rm -i mcp                MCP server over stdio, for MCP clients
+#
+# Tokens and the dashboard cache live in ~/.garmin_mcp on the host (the same folder
+# the non-Docker setup uses), mounted at /data. Nothing secret is baked into the image.
+
+name: garmin-mcp
+
+x-garmin: &garmin
+  build: .
+  image: garmin-mcp:1.0.0
+  # On Linux, set GARMIN_UID/GARMIN_GID to your own ids (`id -u`, `id -g`) so the
+  # container can read and refresh your 0600 token file.
+  user: "${GARMIN_UID:-1000}:${GARMIN_GID:-1000}"
+  volumes:
+    - ${GARMIN_DATA_DIR:-${HOME}/.garmin_mcp}:/data
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  dashboard:
+    <<: *garmin
+    # Published on the host's loopback only: nothing else on your network can reach it.
+    # Keep both sides the same; the server only answers to its own host:port.
+    ports:
+      - "127.0.0.1:${GARMIN_DASHBOARD_PORT:-8765}:${GARMIN_DASHBOARD_PORT:-8765}"
+    environment:
+      GARMIN_DASHBOARD_PORT: ${GARMIN_DASHBOARD_PORT:-8765}
+    restart: unless-stopped
+
+  login:
+    <<: *garmin
+    profiles: [tools]
+    stdin_open: true
+    tty: true
+    command: ["garmin-mcp-login"]
+
+  mcp:
+    <<: *garmin
+    profiles: [mcp]
+    stdin_open: true
+    command: ["garmin-mcp"]
