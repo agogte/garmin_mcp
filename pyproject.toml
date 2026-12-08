@@ -40,7 +40,7 @@ garmin-dashboard = "garmin_mcp.dashboard.server:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
-    "ruff>=0.8",
+    "ruff>=0.17.6",
     "pyright>=1.1.390",
 ]
 
