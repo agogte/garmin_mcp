@@ -16,6 +16,8 @@ Un serveur [Model Context Protocol](https://modelcontextprotocol.io) local qui d
 
 </div>
 
+<p align="center"><img src="docs/images/form.png" width="720" alt="Vue Forme du tableau de bord : condition, fatigue et fraîcheur sur les derniers mois"></p>
+
 <sub>Exemple de session (chiffres fictifs) :</sub>
 
 ```text
@@ -160,6 +162,17 @@ Un tableau de bord d'analyse local pour ce que Garmin Connect ne montre pas. Lan
 | **Année** | Bilan de l'année : distance, temps, dénivelé, séries, plus longue sortie, départ le plus matinal, distance par mois, comparaison d'une année sur l'autre et temps par sport. |
 | **Chaussures** | Kilométrage de chaque paire par rapport à sa limite, avec une date de remplacement estimée d'après votre volume hebdomadaire récent. |
 | **Records** | Records personnels (du 1 km au marathon, plus longue sortie) avec l'allure, ainsi que les records de pas et de séries. |
+
+<table>
+<tr>
+<td><img src="docs/images/efficiency.png" alt="Vue Efficacité : mètres par battement sur les sorties faciles et intenses, avec médianes glissantes"></td>
+<td><img src="docs/images/year.png" alt="Bilan de l'année : totaux, séries, distance par mois et temps par sport"></td>
+</tr>
+<tr>
+<td><img src="docs/images/shoes.png" alt="Vue Chaussures : kilométrage par paire et date de remplacement estimée"></td>
+<td><img src="docs/images/records.png" alt="Vue Records : records personnels du 1 km au marathon, avec l'allure"></td>
+</tr>
+</table>
 
 Chaque graphique affiche des détails au survol, se parcourt aux flèches du clavier et propose un tableau de données. L'interface suit le mode clair ou sombre du système et fonctionne sur téléphone.
 

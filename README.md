@@ -16,9 +16,7 @@ A local-first [Model Context Protocol](https://modelcontextprotocol.io) server t
 
 </div>
 
-<!-- Demo screenshot: save one to docs/images/demo.png and uncomment.
-<p align="center"><img src="docs/images/demo.png" width="720" alt="Asking an assistant to analyze a run and schedule intervals"></p>
--->
+<p align="center"><img src="docs/images/form.png" width="720" alt="Dashboard Form view: fitness, fatigue and form over the last months"></p>
 
 <sub>Example session (illustrative numbers):</sub>
 
@@ -163,6 +161,17 @@ A local analytics dashboard for the things Garmin Connect doesn't show you. Star
 | **Year** | Year in review: distance, time, elevation, streaks, longest run, earliest start, distance by month, year-over-year pace, and time by sport. |
 | **Shoes** | Mileage per pair against its limit, with a projected retirement date from your recent weekly volume. |
 | **Records** | Personal bests (1K to marathon, longest run) with pace, plus step and streak records. |
+
+<table>
+<tr>
+<td><img src="docs/images/efficiency.png" alt="Efficiency view: meters per heartbeat on easy and hard runs with rolling medians"></td>
+<td><img src="docs/images/year.png" alt="Year in review: totals, streaks, distance by month and time by sport"></td>
+</tr>
+<tr>
+<td><img src="docs/images/shoes.png" alt="Shoes view: mileage per pair against its limit with projected retirement dates"></td>
+<td><img src="docs/images/records.png" alt="Records view: personal bests from 1K to marathon with pace"></td>
+</tr>
+</table>
 
 Every chart has hover details, arrow-key exploration and a data table. The UI follows your system's light or dark mode and works at phone width.
 
