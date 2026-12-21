@@ -6,12 +6,10 @@
     value: T;
     label: string;
     size?: "regular" | "small";
-    /** Fill the container, segments sharing the width equally. */
-    stretch?: boolean;
     onchange?: (value: T) => void;
   }
 
-  let { options, value = $bindable(), label, size = "regular", stretch = false, onchange }: Props = $props();
+  let { options, value = $bindable(), label, size = "regular", onchange }: Props = $props();
 
   let buttons: HTMLButtonElement[] = $state([]);
   const x = new Spring(0, { response: 0.32, damping: 0.78, precision: 0.1 });
@@ -61,7 +59,7 @@
   }
 </script>
 
-<div class="track {size}" class:stretch role="radiogroup" aria-label={label} tabindex="-1" {onkeydown}>
+<div class="track {size}" role="radiogroup" aria-label={label} tabindex="-1" {onkeydown}>
   <span class="thumb" aria-hidden="true" style:transform="translateX({x.current}px)" style:width="{w.current}px"></span>
   {#each options as option, i (option.value)}
     <button
@@ -82,19 +80,17 @@
   .track {
     position: relative;
     display: inline-flex;
-    padding: 3px;
-    border-radius: var(--r-control);
-    background: var(--fill);
+    padding: 0;
+    border-radius: var(--r-pill);
     isolation: isolate;
   }
   .thumb {
     position: absolute;
-    top: 3px;
-    bottom: 3px;
+    top: 0;
+    bottom: 0;
     left: 0;
-    border-radius: var(--r-thumb);
-    background: var(--thumb);
-    box-shadow: var(--shadow-thumb);
+    border-radius: var(--r-pill);
+    box-shadow: inset 0 0 0 2px var(--focus);
     z-index: -1;
     will-change: transform, width;
   }
@@ -102,9 +98,9 @@
     position: relative;
     height: 32px;
     padding: 0 var(--sp-4);
-    border-radius: var(--r-thumb);
+    border-radius: var(--r-pill);
     font-size: 14px;
-    font-weight: 500;
+    font-weight: 400;
     letter-spacing: -0.01em;
     color: var(--label-2);
     white-space: nowrap;
@@ -116,7 +112,7 @@
     color: var(--label);
   }
   .segment:active {
-    transform: scale(0.96);
+    transform: scale(0.95);
     transition-duration: var(--press-dur);
   }
   .segment.selected {
@@ -134,14 +130,6 @@
   }
   .selected .text {
     font-weight: 600;
-  }
-  .stretch {
-    display: flex;
-    width: 100%;
-  }
-  .stretch .segment {
-    flex: 1;
-    padding: 0 var(--sp-2);
   }
   .small .segment {
     height: 28px;

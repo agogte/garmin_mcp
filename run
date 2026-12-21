@@ -5,12 +5,12 @@
 #                    server to ~/.local/bin, register it with your MCP clients, then
 #                    run it until you press c (or Ctrl-C).
 #   ./run dashboard  Build the analytics UI and open it at http://127.0.0.1:8765
-#                    (local only). Needs Node.js.
+#                    (local only), where you can also sign in. Needs Node.js.
 #   ./run --help     Show this help.
 #
 # When an MCP client launches this script non-interactively, it just starts the
 # server. Everything runs on this machine. Your Garmin password is only typed
-# into the login prompt, sent to sso.garmin.com, and never saved.
+# into the login prompt or that page, sent to sso.garmin.com, and never saved.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -37,11 +37,6 @@ if [[ "${1:-}" == "dashboard" ]]; then
   uv sync --quiet
   echo "==> Building dashboard UI"
   (cd web && npm ci --no-audit --no-fund --loglevel=error && npm run --silent build -- --logLevel warn)
-  echo "==> Checking Garmin session"
-  if ! uv run --quiet garmin-mcp-login --check; then
-    echo "==> No valid Garmin session; starting one-time login (password is not stored)"
-    uv run --quiet garmin-mcp-login
-  fi
   shift
   exec uv run --quiet garmin-dashboard "$@"
 fi

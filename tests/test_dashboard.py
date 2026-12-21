@@ -12,7 +12,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
+from garminconnect import GarminConnectAuthenticationError
 
+from garmin_mcp.auth import SignIn
 from garmin_mcp.dashboard import data, metrics, server
 
 from .conftest import FAKE_TOKEN, FakeGarmin
@@ -240,10 +242,25 @@ class IdleState(server.SyncState):
     def __init__(self) -> None:
         super().__init__()
         self.started = 0
+        self.sign_in = FakeSignIn()
 
     def start(self) -> bool:
         self.started += 1
         return True
+
+
+class FakeSignIn(SignIn):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls: list[tuple[str, ...]] = []
+
+    def start(self, email: str, password: str):
+        self.calls.append((email, password))
+        return "needs_code"
+
+    def finish(self, code: str):
+        self.calls.append((code,))
+        return "ok"
 
 
 @pytest.fixture
@@ -251,7 +268,7 @@ def running(cache_dir) -> Iterator[tuple[int, IdleState]]:
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
     port = httpd.server_address[1]
     state = IdleState()
-    httpd.RequestHandlerClass = server.make_handler(port, state)
+    httpd.RequestHandlerClass = server.make_handler(port, state, state.sign_in)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     try:
@@ -261,13 +278,13 @@ def running(cache_dir) -> Iterator[tuple[int, IdleState]]:
         httpd.server_close()
 
 
-def request(port: int, method: str, path: str, headers: dict[str, str] | None = None):
+def request(port: int, method: str, path: str, headers: dict[str, str] | None = None, body: str = ""):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-    conn.request(method, path, headers={"Host": f"127.0.0.1:{port}", **(headers or {})})
+    conn.request(method, path, body=body or None, headers={"Host": f"127.0.0.1:{port}", **(headers or {})})
     res = conn.getresponse()
-    body = res.read()
+    payload = res.read()
     conn.close()
-    return res, body
+    return res, payload
 
 
 def test_server_rejects_foreign_host_headers(running):
@@ -319,3 +336,58 @@ def test_dashboard_api_serves_cached_metrics_without_tokens(running, cache_dir):
     assert payload["activity_count"] == 2
     assert payload["shoes"][0]["name"] == "Racer"
     assert FAKE_TOKEN not in body.decode()
+
+
+JSON_POST = {"X-Garmin-Dashboard": "1", "Content-Type": "application/json"}
+
+
+def test_sign_in_has_the_same_guards_as_sync(running):
+    port, state = running
+    creds = json.dumps({"email": "me@example.com", "password": "pw"})
+    for headers in (
+        {"Content-Type": "application/json"},
+        {**JSON_POST, "Origin": "https://evil.example"},
+    ):
+        for path in ("/api/login", "/api/login/code", "/api/login/cancel"):
+            assert request(port, "POST", path, headers, creds)[0].status == 403
+    assert request(port, "POST", "/api/login", {**JSON_POST, "Host": "evil.example"}, creds)[0].status == 421
+    assert state.sign_in.calls == []
+
+
+def test_sign_in_rejects_malformed_bodies(running):
+    port, state = running
+    for body in (
+        "",
+        "not json",
+        "[]",
+        "{}",
+        '{"email": "a", "password": 1}',
+        '{"email": "a", "password": ""}',
+    ):
+        assert request(port, "POST", "/api/login", JSON_POST, body)[0].status == 400
+    form = {**JSON_POST, "Content-Type": "text/plain"}
+    assert request(port, "POST", "/api/login", form, '{"email": "a", "password": "b"}')[0].status == 400
+    big = {**JSON_POST, "Content-Length": str(server.MAX_BODY + 1)}
+    assert request(port, "POST", "/api/login", big)[0].status == 400
+    assert state.sign_in.calls == []
+
+
+def test_sign_in_steps_and_never_echoes_the_password(running):
+    port, state = running
+    creds = json.dumps({"email": "me@example.com", "password": "hunter2"})
+    res, body = request(port, "POST", "/api/login", JSON_POST, creds)
+    assert (res.status, json.loads(body)) == (200, {"state": "needs_code"})
+    assert b"hunter2" not in body
+    _, body = request(port, "POST", "/api/login/code", JSON_POST, '{"code": "123456"}')
+    assert json.loads(body) == {"state": "ok"}
+    assert state.sign_in.calls == [("me@example.com", "hunter2"), ("123456",)]
+
+
+def test_expired_session_asks_for_a_new_sign_in(monkeypatch, cache_dir):
+    def rejected() -> Any:
+        raise GarminConnectAuthenticationError("401")
+
+    monkeypatch.setattr(server, "get_client", rejected)
+    state = server.SyncState()
+    state._run()
+    assert state.status()["error"] == "not_logged_in"

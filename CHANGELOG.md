@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- **Sign in from the dashboard.** With no valid session, the dashboard shows a sign-in page (with one-time code support) instead of sending you to the terminal. The password goes only to Garmin and is never saved or logged. `garmin-mcp-login` still works.
+- **Light/dark toggle** in the dashboard's top bar. It follows your system until you change it, and remembers your choice.
+
+### Changed
+- **New dashboard design:** a slim black section bar with a frosted title bar, centered headline figures, a dark band for key stats, and flat hairline cards. Blue is now used only for things you can click; chart colors are unchanged.
+- `./run dashboard` no longer asks for your login in the terminal.
+
+### Fixed
+- When Garmin expires or revokes the saved session, the dashboard now asks you to sign in again instead of reporting a failed sync.
+
 ## [1.0.0] - 2026-12-07
 
 ### Added

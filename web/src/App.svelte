@@ -3,6 +3,8 @@
   import { fetchDashboard, fetchStatus, startSync, type Dashboard, type DashboardResponse, type SyncStatus } from "./lib/api";
   import { relativeTime } from "./lib/format";
   import { adoptGarminUnits, setUnit, units, type Unit } from "./lib/units.svelte";
+  import SignIn from "./components/SignIn.svelte";
+  import { theme, toggleTheme } from "./lib/theme.svelte";
   import Segmented from "./components/Segmented.svelte";
   import EfficiencyView from "./views/EfficiencyView.svelte";
   import FormView from "./views/FormView.svelte";
@@ -34,11 +36,9 @@
   let status = $state<SyncStatus>({ syncing: false, error: null, synced_at: null });
   let failed = $state(false);
   let now = $state(Date.now());
-  let viewport = $state(1024);
-  const narrow = $derived(viewport <= 880);
 
   function apply(res: DashboardResponse) {
-    status = { syncing: res.syncing, error: res.error, synced_at: res.synced_at };
+    status = { syncing: res.syncing, error: res.error, synced_at: res.synced_at, needs_code: res.needs_code };
     if (!res.empty) {
       data = res;
       adoptGarminUnits(res.unit_system);
@@ -92,47 +92,54 @@
     };
   });
 
-  function selectTab(t: Tab) {
-    history.replaceState(null, "", `#${t}`);
-    scrollTo({ top: 0 });
-  }
+  const signedOut = $derived(status.error === "not_logged_in");
 
   const syncLabel = $derived(
     status.syncing ? "Syncing…" : status.synced_at ? `Updated ${relativeTime(status.synced_at, now)}` : "Not synced",
   );
 </script>
 
-<svelte:window bind:innerWidth={viewport} />
-
-<header class="bar">
-  <div class="bar-inner">
-    <div class="brand">
-      <span class="mark" aria-hidden="true"></span>
-      <span class="t-headline">Training</span>
-    </div>
-    <nav class="tabs" aria-label="Sections">
-      <Segmented options={TABS} bind:value={tab} label="Section" onchange={selectTab} stretch={narrow} />
-    </nav>
-    <div class="tools">
-      <Segmented options={UNITS} value={units.unit} label="Units" size="small" onchange={setUnit} />
-      <button class="sync pressable t-footnote" onclick={sync} disabled={status.syncing} aria-live="polite">
-        <svg class="sync-icon" class:spinning={status.syncing} viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          <path d="M12.5 1.75v2.75h-2.75" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <span>{syncLabel}</span>
-      </button>
+<header class="nav">
+  <nav class="nav-inner" aria-label="Sections">
+    {#if signedOut}
+      <span class="nav-title">Training</span>
+    {:else}
+      {#each TABS as t (t.value)}
+        <a href="#{t.value}" aria-current={tab === t.value ? "page" : undefined} onclick={() => scrollTo({ top: 0 })}>{t.label}</a>
+      {/each}
+    {/if}
+  </nav>
+  <button
+    class="theme pressable"
+    onclick={toggleTheme}
+    aria-label={theme.current === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+    title={theme.current === "dark" ? "Light mode" : "Dark mode"}
+  >
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      {#if theme.current === "dark"}
+        <circle cx="8" cy="8" r="2.9" />
+        <path d="M8 1v1.4M8 13.6V15M1 8h1.4M13.6 8H15M3.05 3.05l1 1M11.95 11.95l1 1M3.05 12.95l1-1M11.95 4.05l1-1" />
+      {:else}
+        <path d="M13.6 9.6A6 6 0 0 1 6.4 2.4a6 6 0 1 0 7.2 7.2Z" />
+      {/if}
+    </svg>
+  </button>
+</header>
+{#if !signedOut}
+  <div class="sub">
+    <div class="sub-inner">
+      <span class="t-headline">{TABS.find((t) => t.value === tab)?.label}</span>
+      <div class="tools">
+        <Segmented options={UNITS} value={units.unit} label="Units" size="small" onchange={setUnit} />
+        <button class="sync pressable t-footnote" onclick={sync} disabled={status.syncing} aria-live="polite">{syncLabel}</button>
+      </div>
     </div>
   </div>
-</header>
+{/if}
 
 <main>
   {#if status.error === "not_logged_in"}
-    <div class="state">
-      <p class="t-title-1">Sign in to Garmin first</p>
-      <p class="t-body secondary">Run <code>./run</code> in the garmin-mcp folder to sign in. Your password goes only to Garmin and is never saved.</p>
-      <button class="primary pressable t-headline" onclick={sync}>Try again</button>
-    </div>
+    <SignIn needsCode={status.needs_code ?? false} ondone={sync} />
   {:else if !data && (status.syncing || !failed) && !status.error}
     <div class="skeleton" aria-busy="true" aria-label="Loading your training data">
       <div class="sk sk-eyebrow"></div>
@@ -148,7 +155,7 @@
       <p class="t-body secondary">
         {status.error === "sync_failed" ? "Garmin didn't respond as expected. It may be busy; try again in a minute." : "The dashboard server isn't reachable. Is garmin-dashboard still running?"}
       </p>
-      <button class="primary pressable t-headline" onclick={sync}>Try again</button>
+      <button class="primary pressable " onclick={sync}>Try again</button>
     </div>
   {:else}
     {#key tab}
@@ -176,97 +183,102 @@
 </footer>
 
 <style>
-  /* --------------------------------------------------------------- header */
-  .bar {
+  .nav {
+    position: relative;
+    background: var(--nav);
+    color: var(--on-dark);
+    padding-top: env(safe-area-inset-top);
+  }
+  .nav-inner {
+    display: flex;
+    justify-content: center;
+    gap: var(--sp-1);
+    height: 44px;
+  }
+  .nav a,
+  .nav-title {
+    display: grid;
+    place-items: center;
+    padding: 0 var(--sp-3);
+    font-size: 12px;
+    letter-spacing: -0.12px;
+    color: var(--on-dark-2);
+    text-decoration: none;
+  }
+  .nav a[aria-current],
+  .nav-title {
+    color: var(--on-dark);
+    font-weight: 600;
+  }
+  .theme {
+    position: absolute;
+    right: max(var(--sp-1), calc(50% - 560px - var(--sp-3)));
+    bottom: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    color: var(--on-dark-2);
+  }
+  .nav :focus-visible {
+    outline-color: var(--focus-on-dark);
+    outline-offset: -4px;
+  }
+  @media (max-width: 480px) {
+    .nav-inner:has(a) {
+      justify-content: flex-start;
+      gap: 0;
+      padding-left: var(--sp-2);
+    }
+    .nav a {
+      padding: 0 var(--sp-2);
+    }
+  }
+  .sub {
     position: sticky;
     top: 0;
     z-index: 10;
-    background: color-mix(in srgb, var(--bg) 72%, transparent);
+    background: color-mix(in srgb, var(--bg) 80%, transparent);
     backdrop-filter: saturate(180%) blur(20px);
     -webkit-backdrop-filter: saturate(180%) blur(20px);
-    box-shadow: 0 1px 0 var(--hairline);
-    padding-top: env(safe-area-inset-top);
   }
-  .bar-inner {
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: var(--sp-3) var(--sp-6);
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: var(--sp-4);
-  }
-  .brand {
+  .sub-inner {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
-  }
-  .mark {
-    width: 20px;
-    height: 20px;
-    border-radius: 6px;
-    background: linear-gradient(135deg, var(--s1), color-mix(in srgb, var(--s1) 60%, var(--s3)));
+    justify-content: space-between;
+    width: min(100% - 2 * var(--sp-4), 1120px);
+    height: 52px;
+    margin: 0 auto;
   }
   .tools {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
     gap: var(--sp-3);
   }
   .sync {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
     min-height: 44px;
-    padding: 0 var(--sp-2);
-    color: var(--label-2);
+    color: var(--accent-ink);
     white-space: nowrap;
   }
-  .sync:hover:not(:disabled) {
-    color: var(--label);
-  }
   .sync:disabled {
+    color: var(--label-2);
     cursor: default;
   }
-  .sync-icon.spinning {
-    animation: spin 0.9s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      rotate: 360deg;
-    }
-  }
 
-  @media (max-width: 880px) {
-    .bar-inner {
-      grid-template-columns: 1fr auto;
-      padding: var(--sp-3) var(--sp-4);
-    }
-    .tabs {
-      grid-column: 1 / -1;
-      grid-row: 2;
-    }
-    .sync span {
-      display: none;
-    }
-  }
-
-  /* ----------------------------------------------------------------- main */
-  main {
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: var(--sp-8) var(--sp-6) var(--sp-9);
-  }
-  @media (max-width: 640px) {
-    main {
-      padding: var(--sp-7) var(--sp-4) var(--sp-8);
-    }
-  }
   .view {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-8);
+    padding-bottom: var(--sp-9);
     animation: enter var(--spring-snappy-dur) var(--spring-snappy) both;
+  }
+  .view > :global(*) {
+    width: min(100% - 2 * var(--sp-4), 1120px);
+    margin: var(--sp-5) auto 0;
+  }
+  .view > :global(.full) {
+    width: 100%;
+    margin-top: 0;
+  }
+  .view > :global(.full + :not(.full)) {
+    margin-top: var(--sp-8);
   }
   @keyframes enter {
     from {
@@ -287,25 +299,20 @@
     margin: 0;
     max-width: 48ch;
   }
-  code {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 0.9em;
-    padding: 2px 6px;
-    border-radius: 6px;
-    background: var(--fill);
-    color: var(--label);
-  }
   .primary {
     margin-top: var(--sp-4);
     min-height: 44px;
     padding: 0 var(--sp-5);
     border-radius: var(--r-pill);
     background: var(--accent);
-    color: #fff;
+    color: var(--on-dark);
   }
 
   /* -------------------------------------------------------------- loading */
   .skeleton {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: var(--sp-8) var(--sp-5);
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
@@ -351,7 +358,8 @@
   .foot {
     max-width: 1120px;
     margin: 0 auto;
-    padding: 0 var(--sp-6) var(--sp-7);
+    padding: var(--sp-6) var(--sp-5) var(--sp-7);
     text-align: center;
+    font-size: 12px;
   }
 </style>

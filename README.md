@@ -37,7 +37,7 @@ Assistant: [create_workout → schedule_workout]
 
 Garmin Connect has great data and no public API for individuals; the official Health API requires a business partnership. Existing community tools ask you to put your password in an `.env` file or hand it to a hosted service. **garmin-mcp takes the stricter route:**
 
-- 🔐 **Your password is never stored.** You type it once into a hidden prompt; only a session token is saved, with owner-only permissions.
+- 🔐 **Your password is never stored.** You type it once, into a local sign-in page or a hidden terminal prompt; only a session token is saved, with owner-only permissions.
 - 🏠 **Nothing leaves your machine except calls to Garmin itself.** There's no backend, relay or telemetry, and CI enforces the network boundary.
 - ⌚ **Two-way:** it reads your training data *and* writes structured workouts with real pace, HR and power targets to your watch.
 - 🧱 **Structured JSON out:** tools return clean, unit-consistent data (meters, seconds, m/s), so the assistant does the analysis, not the formatting.
@@ -49,13 +49,13 @@ flowchart LR
     subgraph mac["Your machine"]
         A["AI assistant<br/>(any MCP client)"] <-->|"stdio · JSON-RPC"| S["garmin-mcp<br/>server"]
         S -. "reads / refreshes" .-> T[("~/.garmin_mcp/tokens<br/>0600 · tokens only")]
-        L["garmin-mcp-login<br/>(your terminal)"] -- "writes once" --> T
+        L["sign-in<br/>(local page or terminal)"] -- "writes once" --> T
     end
     S <-->|"HTTPS"| G["Garmin Connect API<br/>connectapi.garmin.com"]
     L -->|"HTTPS · password + MFA"| SSO["sso.garmin.com"]
 ```
 
-1. `garmin-mcp-login` exchanges your password (and MFA code) for session tokens directly with Garmin SSO, then discards the password.
+1. The dashboard's sign-in page (or `garmin-mcp-login` in a terminal) exchanges your password (and MFA code) for session tokens directly with Garmin SSO, then discards the password.
 2. Your MCP client launches `garmin-mcp` over stdio. The server resumes from the token file and auto-refreshes it; it has no code path that accepts a password.
 3. Each tool call becomes one or more requests to Garmin's API, and the result comes back as structured JSON.
 
@@ -90,8 +90,8 @@ Restart your client and ask it something like *"What was my sleep score and rest
 Prefer containers? You only need Docker; there's no Python or Node to install.
 
 ```bash
-docker compose run --rm login     # one-time Garmin login (MFA supported, password not stored)
-docker compose up -d              # dashboard at http://127.0.0.1:8765
+docker compose up -d              # dashboard at http://127.0.0.1:8765; sign in there
+docker compose run --rm login     # or sign in from the terminal instead
 ```
 
 To use the MCP server from a client, point it at the container:
@@ -152,7 +152,7 @@ Invalid workouts, like a repeat with no steps or both a duration and a distance,
 
 ## Dashboard
 
-A local analytics dashboard for the things Garmin Connect doesn't show you. Start it with `./run dashboard`, then open http://127.0.0.1:8765.
+A local analytics dashboard for the things Garmin Connect doesn't show you. Start it with `./run dashboard`, then open http://127.0.0.1:8765. The first time, it asks you to sign in to Garmin, with a one-time code if your account uses one.
 
 | View | What it shows |
 |---|---|
@@ -161,6 +161,8 @@ A local analytics dashboard for the things Garmin Connect doesn't show you. Star
 | **Year** | Year in review: distance, time, elevation, streaks, longest run, earliest start, distance by month, year-over-year pace, and time by sport. |
 | **Shoes** | Mileage per pair against its limit, with a projected retirement date from your recent weekly volume. |
 | **Records** | Personal bests (1K to marathon, longest run) with pace, plus step and streak records. |
+
+<p align="center"><img src="docs/images/signin.png" width="560" alt="Sign-in page: Garmin email and password, with a note that the password is never saved"></p>
 
 <table>
 <tr>
@@ -173,9 +175,9 @@ A local analytics dashboard for the things Garmin Connect doesn't show you. Star
 </tr>
 </table>
 
-Every chart has hover details, arrow-key exploration and a data table. The UI follows your system's light or dark mode and works at phone width.
+Every chart has hover details, arrow-key exploration and a data table. The UI follows your system's light or dark mode, with a toggle in the top bar to override it, and works at phone width.
 
-The design system, metric definitions and motion specs are in [docs/design.md](docs/design.md). It's built with Svelte 5, TypeScript and Vite, with hand-drawn SVG charts and physically modeled spring animation; there's no chart or animation library. The Python side ([`src/garmin_mcp/dashboard`](src/garmin_mcp/dashboard)) syncs from Garmin, caches the data and computes the metrics. It binds to `127.0.0.1` only, rejects requests whose `Host` header isn't its own, needs a custom header for the one write request, and serves a Content-Security-Policy that blocks every remote resource. See [SECURITY.md](SECURITY.md#dashboard).
+The design system, metric definitions and motion specs are in [docs/design.md](docs/design.md). It's built with Svelte 5, TypeScript and Vite, with hand-drawn SVG charts and physically modeled spring animation; there's no chart or animation library. The Python side ([`src/garmin_mcp/dashboard`](src/garmin_mcp/dashboard)) syncs from Garmin, caches the data and computes the metrics. It binds to `127.0.0.1` only, rejects requests whose `Host` header isn't its own, needs a custom header for every write request, and serves a Content-Security-Policy that blocks every remote resource. See [SECURITY.md](SECURITY.md#dashboard).
 
 ## Commands
 

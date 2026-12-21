@@ -121,12 +121,12 @@
     min-height: 44px;
     padding: 0 var(--sp-2);
     color: var(--accent-ink);
-    font-weight: 500;
+    font-weight: 400;
   }
   .table-wrap {
     max-height: 320px;
     overflow: auto;
-    border-radius: var(--r-control);
+    border-radius: 8px;
     background: var(--bg);
   }
   table {

@@ -36,6 +36,12 @@ def test_server_never_handles_passwords():
     assert "getpass" not in server_src
 
 
+def test_dashboard_ui_never_stores_the_password():
+    page = (WEB / "components" / "SignIn.svelte").read_text()
+    for sink in ("localStorage", "sessionStorage", "document.cookie", "console."):
+        assert sink not in page
+
+
 async def test_no_tool_output_contains_tokens(mcp_client, fake_garmin):
     calls = {
         "list_activities": {},

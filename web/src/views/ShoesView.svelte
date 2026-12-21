@@ -160,7 +160,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
-    font-weight: 500;
+    font-weight: 400;
     color: var(--label-2);
   }
   .icon {

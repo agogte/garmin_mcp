@@ -6,17 +6,17 @@ garmin-mcp handles credentials for an account that holds health, sleep, heart-ra
 
 | Asset | Where it lives | Protection |
 |---|---|---|
-| Garmin password | Nowhere | Typed once into a hidden `getpass` prompt by `garmin-mcp-login`, sent over HTTPS only to `sso.garmin.com`, then deleted from memory. Never written to disk, env vars, config files or logs. |
+| Garmin password | Nowhere | Typed once, either into the dashboard's sign-in page (sent over loopback to the dashboard on the same machine) or into `garmin-mcp-login`'s hidden prompt. Sent on over HTTPS only to `sso.garmin.com`, then dropped. Never written to disk, env vars, config files or logs. |
 | Session tokens (DI OAuth access + refresh) | `~/.garmin_mcp/tokens/garmin_tokens.json` | File mode `0600` inside a `0700` directory. Written atomically through a random temp file opened with `O_EXCL` (and `O_NOFOLLOW` where available), and symlinked paths are refused (enforced by `garminconnect`). Refreshed tokens are re-saved in place. |
 | Activity & health data | Garmin's servers; returned to the MCP client on request | Only fetched when a tool is called. Not cached by this server. |
 
-The MCP server process (`garmin-mcp`) **never receives your password**. It can only resume an existing session from the token file. If there isn't a valid session, tools return an error asking you to run `./run` in your own terminal.
+The MCP server process (`garmin-mcp`) **never receives your password**. It can only resume an existing session from the token file. If there isn't a valid session, tools return an error asking you to sign in yourself, through `./run dashboard` or `garmin-mcp-login`.
 
 ## Network boundary
 
 The only hosts contacted are Garmin's own:
 
-- `sso.garmin.com`: login (only from `garmin-mcp-login`, never from the server)
+- `sso.garmin.com`: login (only from `garmin-mcp-login` and the dashboard's sign-in page, never from the MCP server)
 - `diauth.garmin.com`: token exchange and refresh
 - `connectapi.garmin.com`: data and workout API calls
 - `connect.garmin.com`: session establishment
@@ -35,10 +35,15 @@ CI enforces part of this: `tests/test_boundary.py` fails if any non-Garmin host 
 
 - **Loopback only.** It binds to `127.0.0.1`, so nothing else on your network can reach it.
 - **DNS-rebinding defense.** Requests whose `Host` header isn't `127.0.0.1:<port>` or `localhost:<port>` are refused, so a malicious web page can't read your data through a rebound domain.
-- **CSRF defense.** The only state-changing request (start a sync) requires a custom `X-Garmin-Dashboard` header and a same-origin `Origin`. Browsers won't send either from another site without a CORS preflight, which the server never approves.
+- **CSRF defense.** Every state-changing request (sync and sign-in) requires a custom `X-Garmin-Dashboard` header and rejects any foreign `Origin`. Browsers won't send either from another site without a CORS preflight, which the server never approves.
 - **No remote resources.** A strict Content-Security-Policy (`default-src 'none'`, scripts only from the server itself) blocks remote scripts, fonts, images and connections. The UI has no CDN dependencies, analytics or fonts, and `tests/test_boundary.py` fails if any remote host appears in its source.
 - **Private cache.** Synced data is saved to `~/.garmin_mcp/cache/dashboard.json` (0600, in a 0700 folder) so the page loads instantly. Only the activity fields the charts use are kept; names, device IDs and profile-image URLs are dropped. It holds no tokens, and you can delete it at any time.
-- **Same login.** The dashboard reuses the session token from `garmin-mcp-login` and never handles a password.
+- **Sign-in.** When there's no valid session, the page asks for your Garmin email and password. They go in one request body (never a URL) from your browser to the dashboard process over loopback, and from there only to Garmin.
+  - The page clears the password field as soon as the request finishes, and the server drops its copy once Garmin answers, even while it waits for a one-time code.
+  - Failures log only the type of error, never its message or anything you typed.
+  - A sign-in waiting for a code lives in memory only. It expires after 10 minutes, or when you choose "Start over".
+  - The hop between browser and dashboard is plain HTTP, which is why the server listens on loopback only. Don't use `--host` to expose it on a network.
+  - If you'd rather not type your password into a browser, `garmin-mcp-login` does the same job in the terminal.
 
 ## Docker
 
@@ -51,7 +56,7 @@ The image (`Dockerfile`, `compose.yaml`) is built to hold no secrets:
 
 ## Working with AI agents
 
-- **Never paste your Garmin password into a chat.** Only type it into the `./run` / `garmin-mcp-login` prompt in your own terminal.
+- **Never paste your Garmin password into a chat.** Only type it into the dashboard's sign-in page at `127.0.0.1`, or the `garmin-mcp-login` prompt in your own terminal. Type it yourself; don't have an agent fill in the form.
 - **Deny your agent read access to `~/.garmin_mcp/`.** Coding agents send whatever files they read to their model provider. Most agents support a deny-list in their permission settings. Add the token directory, and any `.env` files, to it.
 - **Never register the server with secrets in its environment** (e.g. `-e GARMIN_PASSWORD=...`). Client configs are usually plaintext JSON. The server needs no env vars.
 - **Tool output does reach your assistant.** Activity, wellness and workout data you ask for goes into the conversation, and therefore to whichever model provider your client uses. Credentials and tokens never do.

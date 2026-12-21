@@ -38,7 +38,7 @@ Assistant :  [create_workout → schedule_workout]
 
 Garmin Connect regorge de données, mais n'offre aucune API publique aux particuliers : l'API Health officielle est réservée aux partenaires commerciaux. Les outils communautaires existants vous demandent de mettre votre mot de passe dans un fichier `.env` ou de le confier à un service hébergé. **garmin-mcp choisit l'approche la plus stricte :**
 
-- 🔐 **Votre mot de passe n'est jamais stocké.** Vous le saisissez une seule fois dans une invite masquée ; seul un jeton de session est conservé, lisible uniquement par vous.
+- 🔐 **Votre mot de passe n'est jamais stocké.** Vous le saisissez une seule fois, dans une page de connexion locale ou une invite masquée du terminal ; seul un jeton de session est conservé, lisible uniquement par vous.
 - 🏠 **Rien ne quitte votre machine, à part les appels vers Garmin.** Pas de backend, pas de relais, pas de télémétrie, et la CI fait respecter cette frontière réseau.
 - ⌚ **Dans les deux sens :** il lit vos données d'entraînement *et* envoie sur votre montre des séances structurées avec de vraies cibles d'allure, de FC et de puissance.
 - 🧱 **Du JSON structuré en sortie :** les outils renvoient des données propres aux unités cohérentes (mètres, secondes, m/s). C'est l'assistant qui fait l'analyse, pas la mise en forme.
@@ -50,13 +50,13 @@ flowchart LR
     subgraph mac["Votre machine"]
         A["Assistant IA<br/>(tout client MCP)"] <-->|"stdio · JSON-RPC"| S["serveur<br/>garmin-mcp"]
         S -. "lit / rafraîchit" .-> T[("~/.garmin_mcp/tokens<br/>0600 · jetons uniquement")]
-        L["garmin-mcp-login<br/>(votre terminal)"] -- "écrit une fois" --> T
+        L["connexion<br/>(page locale ou terminal)"] -- "écrit une fois" --> T
     end
     S <-->|"HTTPS"| G["API Garmin Connect<br/>connectapi.garmin.com"]
     L -->|"HTTPS · mot de passe + MFA"| SSO["sso.garmin.com"]
 ```
 
-1. `garmin-mcp-login` échange votre mot de passe (et votre code MFA) contre des jetons de session directement auprès du SSO de Garmin, puis oublie le mot de passe.
+1. La page de connexion du tableau de bord (ou `garmin-mcp-login` dans un terminal) échange votre mot de passe (et votre code MFA) contre des jetons de session directement auprès du SSO de Garmin, puis oublie le mot de passe.
 2. Votre client MCP lance `garmin-mcp` via stdio. Le serveur reprend la session à partir du fichier de jetons et le rafraîchit automatiquement ; aucun chemin de code n'accepte de mot de passe.
 3. Chaque appel d'outil devient une ou plusieurs requêtes vers l'API de Garmin, et le résultat revient sous forme de JSON structuré.
 
@@ -91,8 +91,8 @@ Redémarrez votre client et demandez-lui par exemple : *« Quels étaient mon sc
 Vous préférez les conteneurs ? Il suffit de Docker, sans Python ni Node à installer.
 
 ```bash
-docker compose run --rm login     # connexion Garmin unique (MFA prise en charge, mot de passe non enregistré)
-docker compose up -d              # tableau de bord sur http://127.0.0.1:8765
+docker compose up -d              # tableau de bord sur http://127.0.0.1:8765 ; connectez-vous là
+docker compose run --rm login     # ou connexion depuis le terminal
 ```
 
 Pour utiliser le serveur MCP depuis un client, pointez-le vers le conteneur :
@@ -153,7 +153,7 @@ Les séances invalides, comme une répétition sans étapes ou une étape avec �
 
 ## Tableau de bord
 
-Un tableau de bord d'analyse local pour ce que Garmin Connect ne montre pas. Lancez-le avec `./run dashboard`, puis ouvrez http://127.0.0.1:8765.
+Un tableau de bord d'analyse local pour ce que Garmin Connect ne montre pas. Lancez-le avec `./run dashboard`, puis ouvrez http://127.0.0.1:8765. La première fois, il vous demande de vous connecter à Garmin, avec un code à usage unique si votre compte en utilise un.
 
 | Vue | Ce qu'elle montre |
 |---|---|
@@ -162,6 +162,8 @@ Un tableau de bord d'analyse local pour ce que Garmin Connect ne montre pas. Lan
 | **Année** | Bilan de l'année : distance, temps, dénivelé, séries, plus longue sortie, départ le plus matinal, distance par mois, comparaison d'une année sur l'autre et temps par sport. |
 | **Chaussures** | Kilométrage de chaque paire par rapport à sa limite, avec une date de remplacement estimée d'après votre volume hebdomadaire récent. |
 | **Records** | Records personnels (du 1 km au marathon, plus longue sortie) avec l'allure, ainsi que les records de pas et de séries. |
+
+<p align="center"><img src="docs/images/signin.png" width="560" alt="Page de connexion : e-mail et mot de passe Garmin, avec la mention que le mot de passe n'est jamais enregistré"></p>
 
 <table>
 <tr>
@@ -174,9 +176,9 @@ Un tableau de bord d'analyse local pour ce que Garmin Connect ne montre pas. Lan
 </tr>
 </table>
 
-Chaque graphique affiche des détails au survol, se parcourt aux flèches du clavier et propose un tableau de données. L'interface suit le mode clair ou sombre du système et fonctionne sur téléphone.
+Chaque graphique affiche des détails au survol, se parcourt aux flèches du clavier et propose un tableau de données. L'interface suit le mode clair ou sombre du système, avec un bouton dans la barre du haut pour en changer, et fonctionne sur téléphone.
 
-Le système de design, la définition des indicateurs et les paramètres d'animation sont décrits dans [docs/design.md](docs/design.md). Il est construit avec Svelte 5, TypeScript et Vite : graphiques SVG dessinés à la main et animations à ressorts modélisées physiquement, sans bibliothèque de graphiques ni d'animation. La partie Python ([`src/garmin_mcp/dashboard`](src/garmin_mcp/dashboard)) synchronise les données depuis Garmin, les met en cache et calcule les indicateurs. Elle n'écoute que sur `127.0.0.1`, refuse toute requête dont l'en-tête `Host` n'est pas le sien, exige un en-tête personnalisé pour la seule requête d'écriture et envoie une Content-Security-Policy qui bloque toute ressource distante. Voir [SECURITY.md](SECURITY.md#dashboard).
+Le système de design, la définition des indicateurs et les paramètres d'animation sont décrits dans [docs/design.md](docs/design.md). Il est construit avec Svelte 5, TypeScript et Vite : graphiques SVG dessinés à la main et animations à ressorts modélisées physiquement, sans bibliothèque de graphiques ni d'animation. La partie Python ([`src/garmin_mcp/dashboard`](src/garmin_mcp/dashboard)) synchronise les données depuis Garmin, les met en cache et calcule les indicateurs. Elle n'écoute que sur `127.0.0.1`, refuse toute requête dont l'en-tête `Host` n'est pas le sien, exige un en-tête personnalisé pour chaque requête d'écriture et envoie une Content-Security-Policy qui bloque toute ressource distante. Voir [SECURITY.md](SECURITY.md#dashboard).
 
 ## Commandes
 

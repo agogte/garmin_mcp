@@ -81,6 +81,8 @@ export interface SyncStatus {
   syncing: boolean;
   error: "not_logged_in" | "sync_failed" | null;
   synced_at: string | null;
+  /** Garmin wants a one-time code before the sign-in can finish. */
+  needs_code?: boolean;
 }
 
 export interface Dashboard extends SyncStatus {
@@ -105,8 +107,20 @@ async function getJSON<T>(path: string): Promise<T> {
 export const fetchDashboard = () => getJSON<DashboardResponse>("/api/dashboard");
 export const fetchStatus = () => getJSON<SyncStatus>("/api/status");
 
-export async function startSync(): Promise<SyncStatus> {
-  const res = await fetch("/api/sync", { method: "POST", headers: { "X-Garmin-Dashboard": "1" } });
-  if (!res.ok) throw new Error(`sync: ${res.status}`);
-  return (await res.json()) as SyncStatus;
+export const startSync = () => post<SyncStatus>("/api/sync");
+
+export type SignInResult = { state: "ok" | "needs_code" | "wrong_login" | "wrong_code" | "expired" | "rate_limited" | "unreachable" };
+
+async function post<T>(path: string, body: unknown = {}): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "X-Garmin-Dashboard": "1", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return (await res.json()) as T;
 }
+
+export const signIn = (email: string, password: string) => post<SignInResult>("/api/login", { email, password });
+export const sendCode = (code: string) => post<SignInResult>("/api/login/code", { code });
+export const cancelSignIn = () => post<SyncStatus>("/api/login/cancel");
