@@ -9,7 +9,7 @@ name: garmin-mcp
 
 x-garmin: &garmin
   build: .
-  image: garmin-mcp:1.0.0
+  image: garmin-mcp:1.1.0
   # On Linux, set GARMIN_UID/GARMIN_GID to your own ids (`id -u`, `id -g`) so the
   # container can read and refresh your 0600 token file.
   user: "${GARMIN_UID:-1000}:${GARMIN_GID:-1000}"
