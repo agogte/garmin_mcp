@@ -1,5 +1,5 @@
-# docker compose up -d                          dashboard at http://127.0.0.1:8765
-# docker compose run --rm login                 one-time Garmin login (password is not stored)
+# docker compose up -d                          dashboard at http://127.0.0.1:8765 (sign in there)
+# docker compose run --rm login                 sign in from the terminal instead
 # docker compose run --rm -i mcp                MCP server over stdio, for MCP clients
 #
 # Tokens and the dashboard cache live in ~/.garmin_mcp on the host (the same folder

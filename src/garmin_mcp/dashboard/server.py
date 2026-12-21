@@ -1,7 +1,7 @@
 """Localhost-only analytics dashboard.
 
 Binds to 127.0.0.1, refuses any Host header other than its own (DNS-rebinding
-defense), requires a custom header on the one state-changing request (CSRF
+defense), requires a custom header and its own origin on every POST (CSRF
 defense), and serves a strict CSP so the page can load nothing from elsewhere.
 """
 
@@ -14,13 +14,16 @@ import os
 import sys
 import threading
 import webbrowser
+from collections.abc import Callable
 from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from typing import Any
 
-from garmin_mcp.auth import NotLoggedIn, get_client
+from garminconnect import GarminConnectAuthenticationError
+
+from garmin_mcp.auth import NotLoggedIn, SignIn, get_client, reset_client
 from garmin_mcp.dashboard import data, metrics
 
 log = logging.getLogger("garmin_mcp.dashboard")
@@ -29,7 +32,8 @@ log = logging.getLogger("garmin_mcp.dashboard")
 # namespace, and compose publishes the port on the host's loopback only.
 HOST = os.environ.get("GARMIN_DASHBOARD_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("GARMIN_DASHBOARD_PORT", "8765"))
-SYNC_HEADER = "X-Garmin-Dashboard"
+WRITE_HEADER = "X-Garmin-Dashboard"
+MAX_BODY = 4096  # sign-in requests are tiny; nothing else sends a body
 
 # Scripts only from this server. Inline styles are allowed because Svelte sets
 # style attributes for chart geometry; they cannot execute code.
@@ -89,6 +93,10 @@ class SyncState:
             data.sync(get_client())
         except NotLoggedIn:
             error = "not_logged_in"
+        except GarminConnectAuthenticationError:
+            # The saved session expired or was revoked: ask for a fresh sign-in.
+            reset_client()
+            error = "not_logged_in"
         except Exception:
             log.exception("sync failed")
             error = "sync_failed"
@@ -106,9 +114,13 @@ class SyncState:
             }
 
 
-def make_handler(port: int, state: SyncState) -> type[BaseHTTPRequestHandler]:
+def make_handler(port: int, state: SyncState, sign_in: SignIn | None = None) -> type[BaseHTTPRequestHandler]:
+    login = sign_in or SignIn()
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     allowed_origins = {f"http://{h}" for h in allowed_hosts}
+
+    def status() -> dict[str, Any]:
+        return {**state.status(), "needs_code": login.needs_code}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "garmin-dashboard"
@@ -139,18 +151,37 @@ def make_handler(port: int, state: SyncState) -> type[BaseHTTPRequestHandler]:
             self._send(HTTPStatus.MISDIRECTED_REQUEST, b"wrong host", "text/plain")
             return False
 
+        def _body(self) -> bytes | None:
+            """The request body, or None if it's too big to be one of ours."""
+            size = self.headers.get("Content-Length") or "0"
+            if not size.isdecimal() or int(size) > MAX_BODY:
+                return None
+            return self.rfile.read(int(size))
+
+        def _fields(self, raw: bytes, *names: str) -> list[str] | None:
+            """The named non-empty strings from a JSON body, or None if it isn't one."""
+            if self.headers.get_content_type() != "application/json":
+                return None
+            try:
+                body = json.loads(raw)
+            except ValueError:
+                return None
+            values = [body.get(n) for n in names] if isinstance(body, dict) else []
+            fields = [v for v in values if isinstance(v, str) and v]
+            return fields if len(fields) == len(names) else None
+
         def do_GET(self) -> None:
             if not self._host_ok():
                 return
             path = self.path.split("?", 1)[0]
             if path == "/api/status":
-                self._json(HTTPStatus.OK, state.status())
+                self._json(HTTPStatus.OK, status())
             elif path == "/api/dashboard":
                 raw = data.load()
                 if raw is None:
-                    self._json(HTTPStatus.OK, {"empty": True, **state.status()})
+                    self._json(HTTPStatus.OK, {"empty": True, **status()})
                 else:
-                    self._json(HTTPStatus.OK, {**metrics.build(raw, date.today()), **state.status()})
+                    self._json(HTTPStatus.OK, {**metrics.build(raw, date.today()), **status()})
             elif found := static_file(path):
                 body, ctype = found
                 # Vite fingerprints everything under assets/, so it can be cached.
@@ -165,14 +196,31 @@ def make_handler(port: int, state: SyncState) -> type[BaseHTTPRequestHandler]:
             if not self._host_ok():
                 return
             origin = self.headers.get("Origin")
-            if self.headers.get(SYNC_HEADER) != "1" or (origin and origin not in allowed_origins):
+            if self.headers.get(WRITE_HEADER) != "1" or (origin and origin not in allowed_origins):
                 self._send(HTTPStatus.FORBIDDEN, b"forbidden", "text/plain")
                 return
-            if self.path != "/api/sync":
+            raw = self._body()
+            if raw is None:
+                self._send(HTTPStatus.BAD_REQUEST, b"bad request", "text/plain")
+            elif self.path == "/api/sync":
+                started = state.start()
+                self._json(HTTPStatus.ACCEPTED, {"started": started, **status()})
+            elif self.path == "/api/login":
+                self._sign_in(login.start, raw, "email", "password")
+            elif self.path == "/api/login/code":
+                self._sign_in(login.finish, raw, "code")
+            elif self.path == "/api/login/cancel":
+                login.cancel()
+                self._json(HTTPStatus.OK, status())
+            else:
                 self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
+
+        def _sign_in(self, step: Callable[..., str], raw: bytes, *names: str) -> None:
+            fields = self._fields(raw, *names)
+            if fields is None:
+                self._send(HTTPStatus.BAD_REQUEST, b"bad request", "text/plain")
                 return
-            started = state.start()
-            self._json(HTTPStatus.ACCEPTED, {"started": started, **state.status()})
+            self._json(HTTPStatus.OK, {"state": step(*fields)})
 
     return Handler
 

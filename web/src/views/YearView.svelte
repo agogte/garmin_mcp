@@ -47,7 +47,7 @@
 
 {#if y}
   {#if keys.length > 1}
-    <div class="years">
+    <div class="years full">
       <Segmented options={keys.map((k) => ({ value: k, label: k }))} bind:value={selected} label="Year" />
     </div>
   {/if}
@@ -159,6 +159,10 @@
 <style>
   .years {
     display: flex;
+    justify-content: center;
+    padding: var(--sp-6) var(--sp-5) 0;
+    background: var(--canvas);
+    margin-bottom: calc(var(--sp-5) * -1);
   }
   .pair {
     display: grid;

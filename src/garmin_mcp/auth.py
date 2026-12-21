@@ -1,9 +1,9 @@
 """Garmin Connect session handling.
 
 Privacy model:
-- The password is never stored. ``garmin-mcp-login`` asks for it interactively
-  (hidden input) in the user's own terminal, sends it only to Garmin's SSO
-  (https://sso.garmin.com), and then drops it.
+- The password is never stored. The user types it into the local dashboard's
+  sign-in page or the ``garmin-mcp-login`` prompt (hidden input). It is sent only
+  to Garmin's SSO (https://sso.garmin.com), and then dropped.
 - Only the resulting session tokens are persisted, in a local file with 0600
   permissions inside a 0700 directory (enforced by ``garminconnect``).
 - The MCP server itself never receives credentials: it can only resume from
@@ -12,10 +12,13 @@ Privacy model:
 
 import argparse
 import getpass
+import logging
 import os
 import sys
 import threading
+import time
 from pathlib import Path
+from typing import Literal
 
 from garminconnect import (
     Garmin,
@@ -24,12 +27,14 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
+log = logging.getLogger("garmin_mcp.auth")
+
 TOKEN_DIR = Path(os.environ.get("GARMIN_TOKEN_DIR", "~/.garmin_mcp/tokens")).expanduser()
 
 LOGIN_HINT = (
-    "No valid Garmin session. Ask the user to run `./run` (or `uv run garmin-mcp-login`) "
-    "in the garmin-mcp project directory in their own terminal. Never ask for the "
-    "password in chat."
+    "No valid Garmin session. Ask the user to sign in on their own machine, from the "
+    "garmin-mcp project directory: `./run dashboard` opens a sign-in page, and "
+    "`uv run garmin-mcp-login` asks in the terminal. Never ask for the password in chat."
 )
 
 
@@ -72,6 +77,81 @@ def reset_client() -> None:
     global _client
     with _lock:
         _client = None
+
+
+SignInState = Literal[
+    "ok", "needs_code", "wrong_login", "wrong_code", "expired", "rate_limited", "unreachable"
+]
+
+
+class SignIn:
+    """Two-step sign-in for the dashboard: credentials, then a one-time code if asked.
+
+    Holds at most one half-finished sign-in, in memory only and never with the
+    password: once Garmin asks for a code, its own session cookie carries the rest.
+    """
+
+    CODE_TTL_S = 10 * 60
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._pending: Garmin | None = None
+        self._pending_since = 0.0
+
+    @property
+    def needs_code(self) -> bool:
+        return self._pending is not None and time.monotonic() - self._pending_since < self.CODE_TTL_S
+
+    def start(self, email: str, password: str) -> SignInState:
+        with self._lock:
+            self._pending = None
+            garmin = Garmin(email, password, return_on_mfa=True)
+            try:
+                # No tokenstore, so a stale cache can't short-circuit a fresh login.
+                status, _ = garmin.login()
+            except Exception as e:
+                return self._failure(e, "wrong_login")
+            finally:
+                garmin.password = None
+            if status == "needs_mfa":
+                self._pending, self._pending_since = garmin, time.monotonic()
+                return "needs_code"
+            return self._save(garmin)
+
+    def finish(self, code: str) -> SignInState:
+        with self._lock:
+            garmin = self._pending
+            if garmin is None or not self.needs_code:
+                self._pending = None
+                return "expired"
+            try:
+                garmin.client.resume_login(None, code)
+            except Exception as e:
+                # Garmin keeps the session open after a wrong code, so it can be retried.
+                return self._failure(e, "wrong_code")
+            self._pending = None
+            return self._save(garmin)
+
+    def cancel(self) -> None:
+        with self._lock:
+            self._pending = None
+
+    @staticmethod
+    def _failure(e: Exception, rejected: SignInState) -> SignInState:
+        # Only the type is logged: the message could quote what the user typed.
+        log.warning("Garmin sign-in failed: %s", type(e).__name__)
+        if isinstance(e, GarminConnectTooManyRequestsError):
+            return "rate_limited"
+        if isinstance(e, GarminConnectAuthenticationError):
+            return rejected
+        return "unreachable"
+
+    @staticmethod
+    def _save(garmin: Garmin) -> SignInState:
+        _ensure_private_dir()
+        garmin.client.dump(str(TOKEN_DIR))
+        reset_client()
+        return "ok"
 
 
 def login_cli() -> None:

@@ -40,7 +40,7 @@
 
 {#if running.length}
   <section aria-labelledby="running-records">
-    <h2 id="running-records" class="t-eyebrow secondary">Running</h2>
+    <h2 id="running-records" class="t-title-2">Running</h2>
     <div class="grid">
       {#each running as r (r.type_id)}
         {@const v = value(r)}
@@ -56,7 +56,7 @@
 
 {#if daily.length}
   <section aria-labelledby="daily-records">
-    <h2 id="daily-records" class="t-eyebrow secondary">Steps and streaks</h2>
+    <h2 id="daily-records" class="t-title-2">Steps and streaks</h2>
     <div class="grid">
       {#each daily as r (r.type_id)}
         {@const v = value(r)}
@@ -83,6 +83,9 @@
     flex-direction: column;
     gap: var(--sp-4);
   }
+  section + section {
+    padding-top: var(--sp-6);
+  }
   h2,
   p {
     margin: 0;
@@ -102,12 +105,10 @@
     box-shadow: var(--shadow-card);
   }
   .tile.latest {
-    box-shadow:
-      0 0 0 2px var(--accent),
-      var(--shadow-card);
+    box-shadow: inset 0 0 0 2px var(--focus);
   }
   .label {
-    font-weight: 500;
+    font-weight: 400;
   }
   .figure {
     font-variant-numeric: tabular-nums;
