@@ -24,7 +24,7 @@ classifiers = [
 ]
 dependencies = [
     "garminconnect[workout]>=0.3.16",
-    "mcp>=2.2.0",
+    "mcp>=2.4.0",
 ]
 
 [project.urls]
@@ -39,8 +39,8 @@ garmin-dashboard = "garmin_mcp.dashboard.server:main"
 
 [dependency-groups]
 dev = [
-    "pytest>=8",
-    "ruff>=0.8",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
     "pyright>=1.1.390",
 ]
 
