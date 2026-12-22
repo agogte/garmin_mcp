@@ -42,6 +42,7 @@ class FakeGarmin:
         self.uploaded: list[dict[str, Any]] = []
         self.updated: list[tuple[int, dict[str, Any]]] = []
         self.scheduled: list[tuple[int, str]] = []
+        self.unscheduled: list[int] = []
         self.deleted: list[int] = []
 
     # --- reads
@@ -112,9 +113,9 @@ class FakeGarmin:
         prefix = f"{year}-{month:02d}"
         return {
             "calendarItems": [
-                {"id": 777, "itemType": "workout", "workoutId": wid, "date": day}
-                for wid, day in self.scheduled
-                if day.startswith(prefix)
+                {"id": 700 + i, "itemType": "workout", "workoutId": wid, "date": day}
+                for i, (wid, day) in enumerate(self.scheduled)
+                if day.startswith(prefix) and 700 + i not in self.unscheduled
             ]
         }
 
@@ -160,6 +161,9 @@ class FakeGarmin:
     def schedule_workout(self, workout_id: int, date_str: str) -> dict[str, Any]:
         self.scheduled.append((workout_id, date_str))
         return {"workoutScheduleId": 777, "calendarDate": date_str}
+
+    def unschedule_workout(self, scheduled_workout_id: int) -> None:
+        self.unscheduled.append(scheduled_workout_id)
 
     def delete_workout(self, workout_id: int) -> None:
         self.deleted.append(workout_id)

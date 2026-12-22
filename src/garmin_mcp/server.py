@@ -417,14 +417,18 @@ def create_workout(
     }
 
 
-def _is_scheduled(client: Any, workout_id: int, day: dt.date) -> bool:
+def _calendar_entries(client: Any, workout_id: int, day: dt.date) -> list[dict[str, Any]]:
+    """Every calendar entry for this workout in the month Garmin returns for ``day``."""
     calendar = client.get_scheduled_workouts(day.year, day.month) or {}
-    return any(
-        item.get("itemType") == "workout"
-        and item.get("workoutId") == workout_id
-        and item.get("date") == day.isoformat()
+    return [
+        item
         for item in calendar.get("calendarItems") or []
-    )
+        if item.get("itemType") == "workout" and item.get("workoutId") == workout_id
+    ]
+
+
+def _is_scheduled(client: Any, workout_id: int, day: dt.date) -> bool:
+    return any(e.get("date") == day.isoformat() for e in _calendar_entries(client, workout_id, day))
 
 
 @mcp.tool()
@@ -442,7 +446,8 @@ def update_workout(
     The sport can't change. The workout keeps its id, so days it is already scheduled
     on get the edited version too; tell the user if that matters.
     schedule_date (YYYY-MM-DD) adds that day to the calendar; it doesn't remove other
-    days. To schedule without editing, use schedule_workout.
+    days, so to move a workout call unschedule_workout first. To schedule without
+    editing, use schedule_workout.
     """
     if name is None and steps is None and description is None:
         raise ToolError("Nothing to edit: pass name, steps or description.")
@@ -479,6 +484,32 @@ def schedule_workout(workout_id: int, date: str) -> dict[str, Any]:
     client = _call(get_client)
     result = _call(lambda: client.schedule_workout(workout_id, date))
     return {"workout_id": workout_id, "date": date, "garmin_response": result}
+
+
+UNSCHEDULE_MONTHS = 12  # Garmin's calendar is read a month at a time
+
+
+@mcp.tool()
+def unschedule_workout(workout_id: int) -> dict[str, Any]:
+    """Take a workout off the Garmin Connect calendar: every day from today on, up to a year ahead.
+
+    The workout stays in the library, and past days are left alone.
+    To move a workout to another day, call this first, then schedule_workout.
+    """
+    client = _call(get_client)
+    today = dt.date.today()
+    upcoming: dict[int, str] = {}  # by entry id: neighbouring months can repeat an entry
+    for i in range(UNSCHEDULE_MONTHS + 1):
+        years, month = divmod(today.month - 1 + i, 12)
+        start = dt.date(today.year + years, month + 1, 1)
+        for entry in _call(lambda start=start: _calendar_entries(client, workout_id, start)):
+            if str(entry.get("date")) >= today.isoformat():
+                upcoming[entry["id"]] = entry["date"]
+    if not upcoming:
+        raise ToolError(f"Workout {workout_id} isn't on the calendar from today on.")
+    for entry_id in upcoming:
+        _call(lambda entry_id=entry_id: client.unschedule_workout(entry_id))
+    return {"workout_id": workout_id, "removed_dates": sorted(upcoming.values())}
 
 
 @mcp.tool()

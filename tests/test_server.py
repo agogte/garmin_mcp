@@ -1,3 +1,4 @@
+import datetime as dt
 from typing import Any
 
 from garminconnect import GarminConnectConnectionError
@@ -13,6 +14,7 @@ EXPECTED_TOOLS = {
     "create_workout",
     "update_workout",
     "schedule_workout",
+    "unschedule_workout",
     "list_workouts",
     "get_workout",
     "delete_workout",
@@ -169,6 +171,20 @@ async def test_update_workout_reports_saved_edit_when_scheduling_fails(mcp_clien
     assert result["status"] == "updated"
     assert "calendar down" in result["schedule_error"]
     assert "scheduled_date" not in result
+
+
+async def test_unschedule_removes_every_upcoming_day(mcp_client, fake_garmin):
+    today = dt.date.today()
+    past, now, later = (str(today + dt.timedelta(days=d)) for d in (-1, 0, 300))
+    fake_garmin.scheduled = [(9, past), (8, now), (9, now), (9, later)]
+    result = payload(await mcp_client.call_tool("unschedule_workout", {"workout_id": 9}))
+    assert result == {"workout_id": 9, "removed_dates": [now, later]}
+    assert fake_garmin.unscheduled == [702, 703]
+    assert fake_garmin.deleted == []
+
+    again = await mcp_client.call_tool("unschedule_workout", {"workout_id": 9})
+    assert again.is_error
+    assert "isn't on the calendar" in again.content[0].text
 
 
 async def test_workout_library(mcp_client, fake_garmin):

@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 - `update_workout`: edit an existing workout's name, description or steps in place, and optionally put it on the Garmin calendar in the same call. Days it is already scheduled on get the edited version.
+- `unschedule_workout`: take a workout off the Garmin calendar, from today up to a year ahead. The workout stays in the library, and past days are left alone.
 
 ## [1.1.0] - 2026-12-20
 
