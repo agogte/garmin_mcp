@@ -253,3 +253,33 @@ def build_workout(
         ],
     )
     return workout.to_dict()
+
+
+def edit_workout(
+    current: dict[str, Any],
+    name: str | None = None,
+    steps: list[Step] | None = None,
+    description: str | None = None,
+) -> dict[str, Any]:
+    """Return a full replacement payload: ``current`` with only the given parts changed.
+
+    Garmin's update replaces the whole workout, so everything not being edited
+    is carried over. New steps replace all the old ones and keep the sport.
+    """
+    if name is not None and not name.strip():
+        raise ValueError("name cannot be empty")
+    edited = dict(current)
+    if name is not None:
+        edited["workoutName"] = name
+    if description is not None:
+        edited["description"] = description
+    if steps is not None:
+        sport = (current.get("sportType") or {}).get("sportTypeKey")
+        if sport not in SPORTS:
+            raise ValueError(f"can't edit the steps of a {sport} workout, only its name and description")
+        built = build_workout(sport, edited.get("workoutName") or "Workout", steps)
+        edited["workoutSegments"] = built["workoutSegments"]
+        edited["estimatedDurationInSecs"] = built["estimatedDurationInSecs"]
+        # Garmin's old distance estimate describes the old steps.
+        edited["estimatedDistanceInMeters"] = None
+    return edited

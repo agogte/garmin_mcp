@@ -21,7 +21,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .auth import LOGIN_HINT, NotLoggedIn, get_client, reset_client
-from .workouts import Sport, Step, build_workout
+from .workouts import Sport, Step, build_workout, edit_workout
 
 # stdout is the MCP channel; keep logs on stderr and quiet enough that nothing
 # auth-related is ever printed.
@@ -32,7 +32,7 @@ mcp = MCPServer(
     instructions=(
         "Tools for the user's Garmin Connect account. Read tools return raw-ish JSON "
         "for your own analysis (distances in meters, durations in seconds, speeds in m/s). "
-        "Write tools create/schedule/delete workouts in the user's Garmin library and "
+        "Write tools create/edit/schedule/delete workouts in the user's Garmin library and "
         "calendar; confirm with the user before deleting anything."
     ),
 )
@@ -417,12 +417,99 @@ def create_workout(
     }
 
 
+def _calendar_entries(client: Any, workout_id: int, day: dt.date) -> list[dict[str, Any]]:
+    """Every calendar entry for this workout in the month Garmin returns for ``day``."""
+    calendar = client.get_scheduled_workouts(day.year, day.month) or {}
+    return [
+        item
+        for item in calendar.get("calendarItems") or []
+        if item.get("itemType") == "workout" and item.get("workoutId") == workout_id
+    ]
+
+
+def _is_scheduled(client: Any, workout_id: int, day: dt.date) -> bool:
+    return any(e.get("date") == day.isoformat() for e in _calendar_entries(client, workout_id, day))
+
+
+@mcp.tool()
+def update_workout(
+    workout_id: int,
+    name: str | None = None,
+    steps: list[Step] | None = None,
+    description: str | None = None,
+    schedule_date: str | None = None,
+) -> dict[str, Any]:
+    """Edit an existing workout in place, and optionally put it on the Garmin calendar.
+
+    Only the fields you pass change. steps uses the same format as create_workout and
+    replaces ALL existing steps, so call get_workout first and send the complete list.
+    The sport can't change. The workout keeps its id, so days it is already scheduled
+    on get the edited version too; tell the user if that matters.
+    schedule_date (YYYY-MM-DD) adds that day to the calendar; it doesn't remove other
+    days, so to move a workout call unschedule_workout first. To schedule without
+    editing, use schedule_workout.
+    """
+    if name is None and steps is None and description is None:
+        raise ToolError("Nothing to edit: pass name, steps or description.")
+    # Checked first so a bad date can't leave the edit saved but unscheduled.
+    day = _call(lambda: dt.date.fromisoformat(schedule_date)) if schedule_date is not None else None
+    client = _call(get_client)
+    current = _call(lambda: client.get_workout_by_id(workout_id))
+    edited = _call(lambda: edit_workout(current, name, steps, description))
+    _call(lambda: client.update_workout(workout_id, edited))
+    result: dict[str, Any] = {
+        "status": "updated",
+        "workout_id": workout_id,
+        "name": edited.get("workoutName"),
+        "sport": (edited.get("sportType") or {}).get("sportTypeKey"),
+        "estimated_duration_s": edited.get("estimatedDurationInSecs"),
+    }
+    if day is None:
+        return result
+    try:
+        if _call(lambda: _is_scheduled(client, workout_id, day)):
+            result["already_scheduled"] = True
+        else:
+            _call(lambda: client.schedule_workout(workout_id, day.isoformat()))
+        result["scheduled_date"] = day.isoformat()
+    except ToolError as e:
+        # The edit is already saved, so report both halves instead of a plain failure.
+        result["schedule_error"] = f"Edit saved, but scheduling failed: {e}"
+    return result
+
+
 @mcp.tool()
 def schedule_workout(workout_id: int, date: str) -> dict[str, Any]:
     """Put an existing workout on the Garmin Connect calendar (YYYY-MM-DD); it syncs to the watch."""
     client = _call(get_client)
     result = _call(lambda: client.schedule_workout(workout_id, date))
     return {"workout_id": workout_id, "date": date, "garmin_response": result}
+
+
+UNSCHEDULE_MONTHS = 12  # Garmin's calendar is read a month at a time
+
+
+@mcp.tool()
+def unschedule_workout(workout_id: int) -> dict[str, Any]:
+    """Take a workout off the Garmin Connect calendar: every day from today on, up to a year ahead.
+
+    The workout stays in the library, and past days are left alone.
+    To move a workout to another day, call this first, then schedule_workout.
+    """
+    client = _call(get_client)
+    today = dt.date.today()
+    upcoming: dict[int, str] = {}  # by entry id: neighbouring months can repeat an entry
+    for i in range(UNSCHEDULE_MONTHS + 1):
+        years, month = divmod(today.month - 1 + i, 12)
+        start = dt.date(today.year + years, month + 1, 1)
+        for entry in _call(lambda start=start: _calendar_entries(client, workout_id, start)):
+            if str(entry.get("date")) >= today.isoformat():
+                upcoming[entry["id"]] = entry["date"]
+    if not upcoming:
+        raise ToolError(f"Workout {workout_id} isn't on the calendar from today on.")
+    for entry_id in upcoming:
+        _call(lambda entry_id=entry_id: client.unschedule_workout(entry_id))
+    return {"workout_id": workout_id, "removed_dates": sorted(upcoming.values())}
 
 
 @mcp.tool()

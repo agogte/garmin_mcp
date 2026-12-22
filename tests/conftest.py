@@ -40,7 +40,9 @@ class FakeGarmin:
     def __init__(self) -> None:
         self.client = FakeAuthClient()
         self.uploaded: list[dict[str, Any]] = []
+        self.updated: list[tuple[int, dict[str, Any]]] = []
         self.scheduled: list[tuple[int, str]] = []
+        self.unscheduled: list[int] = []
         self.deleted: list[int] = []
 
     # --- reads
@@ -96,7 +98,26 @@ class FakeGarmin:
         return [{"workoutId": 9, "workoutName": "5x1k", "sportType": {"sportTypeKey": "running"}}]
 
     def get_workout_by_id(self, workout_id: int) -> dict[str, Any]:
-        return {"workoutId": workout_id, "workoutName": "5x1k"}
+        return {
+            "workoutId": workout_id,
+            "workoutName": "5x1k",
+            "description": "track",
+            "ownerId": 1,
+            "sportType": {"sportTypeId": 1, "sportTypeKey": "running"},
+            "estimatedDurationInSecs": 3000,
+            "estimatedDistanceInMeters": 9000.0,
+            "workoutSegments": [{"segmentOrder": 1, "workoutSteps": [{"stepId": 1, "stepOrder": 1}]}],
+        }
+
+    def get_scheduled_workouts(self, year: int, month: int) -> dict[str, Any]:
+        prefix = f"{year}-{month:02d}"
+        return {
+            "calendarItems": [
+                {"id": 700 + i, "itemType": "workout", "workoutId": wid, "date": day}
+                for i, (wid, day) in enumerate(self.scheduled)
+                if day.startswith(prefix) and 700 + i not in self.unscheduled
+            ]
+        }
 
     def connectapi(self, path: str, **kwargs: Any) -> Any:
         summary = {
@@ -134,9 +155,15 @@ class FakeGarmin:
             "estimatedDurationInSecs": payload["estimatedDurationInSecs"],
         }
 
+    def update_workout(self, workout_id: int, payload: dict[str, Any]) -> None:
+        self.updated.append((workout_id, payload))
+
     def schedule_workout(self, workout_id: int, date_str: str) -> dict[str, Any]:
         self.scheduled.append((workout_id, date_str))
         return {"workoutScheduleId": 777, "calendarDate": date_str}
+
+    def unschedule_workout(self, scheduled_workout_id: int) -> None:
+        self.unscheduled.append(scheduled_workout_id)
 
     def delete_workout(self, workout_id: int) -> None:
         self.deleted.append(workout_id)

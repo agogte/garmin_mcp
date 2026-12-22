@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+### Added
+- `update_workout`: edit an existing workout's name, description or steps in place, and optionally put it on the Garmin calendar in the same call. Days it is already scheduled on get the edited version.
+- `unschedule_workout`: take a workout off the Garmin calendar, from today up to a year ahead. The workout stays in the library, and past days are left alone.
+
+## [1.1.0] - 2026-12-20
+
 ### Added
 - **Sign in from the dashboard.** With no valid session, the dashboard shows a sign-in page (with one-time code support) instead of sending you to the terminal. The password goes only to Garmin and is never saved or logged. `garmin-mcp-login` still works.
 - **Light/dark toggle** in the dashboard's top bar. It follows your system until you change it, and remembers your choice.
@@ -41,5 +49,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Privacy guardrails: a Garmin-only network boundary, owner-only token storage, token-free tool output, and errors re-raised with readable messages.
 - Test suite (workout builder, MCP tools over an in-memory client, auth, privacy boundary), plus CI on Linux and macOS for Python 3.12–3.14, ruff, pyright and gitleaks.
 
-[Unreleased]: https://github.com/agogte/garmin_mcp/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/agogte/garmin_mcp/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/agogte/garmin_mcp/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/agogte/garmin_mcp/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/agogte/garmin_mcp/releases/tag/v1.0.0
