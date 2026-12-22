@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from garmin_mcp.workouts import METERS_PER_MILE, SPORTS, Step, build_workout
+from garmin_mcp.workouts import METERS_PER_MILE, SPORTS, Step, build_workout, edit_workout
 
 
 def steps(*specs: dict[str, Any]) -> list[Step]:
@@ -162,3 +162,10 @@ def test_pacepro_splits_reject_bad_input():
         build_pacepro_splits(0, 1490, 1000, 0)
     with pytest.raises(ValueError):
         build_pacepro_splits(5000, 1490, 1000, 400)
+
+
+def test_unsupported_sport_keeps_steps_but_can_be_renamed():
+    strength = {"workoutName": "Legs", "sportType": {"sportTypeKey": "strength_training"}}
+    assert edit_workout(strength, name="Leg day")["workoutName"] == "Leg day"
+    with pytest.raises(ValueError, match="strength_training"):
+        edit_workout(strength, steps=INTERVALS)

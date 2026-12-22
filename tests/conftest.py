@@ -40,6 +40,7 @@ class FakeGarmin:
     def __init__(self) -> None:
         self.client = FakeAuthClient()
         self.uploaded: list[dict[str, Any]] = []
+        self.updated: list[tuple[int, dict[str, Any]]] = []
         self.scheduled: list[tuple[int, str]] = []
         self.deleted: list[int] = []
 
@@ -96,7 +97,26 @@ class FakeGarmin:
         return [{"workoutId": 9, "workoutName": "5x1k", "sportType": {"sportTypeKey": "running"}}]
 
     def get_workout_by_id(self, workout_id: int) -> dict[str, Any]:
-        return {"workoutId": workout_id, "workoutName": "5x1k"}
+        return {
+            "workoutId": workout_id,
+            "workoutName": "5x1k",
+            "description": "track",
+            "ownerId": 1,
+            "sportType": {"sportTypeId": 1, "sportTypeKey": "running"},
+            "estimatedDurationInSecs": 3000,
+            "estimatedDistanceInMeters": 9000.0,
+            "workoutSegments": [{"segmentOrder": 1, "workoutSteps": [{"stepId": 1, "stepOrder": 1}]}],
+        }
+
+    def get_scheduled_workouts(self, year: int, month: int) -> dict[str, Any]:
+        prefix = f"{year}-{month:02d}"
+        return {
+            "calendarItems": [
+                {"id": 777, "itemType": "workout", "workoutId": wid, "date": day}
+                for wid, day in self.scheduled
+                if day.startswith(prefix)
+            ]
+        }
 
     def connectapi(self, path: str, **kwargs: Any) -> Any:
         summary = {
@@ -133,6 +153,9 @@ class FakeGarmin:
             "workoutName": payload["workoutName"],
             "estimatedDurationInSecs": payload["estimatedDurationInSecs"],
         }
+
+    def update_workout(self, workout_id: int, payload: dict[str, Any]) -> None:
+        self.updated.append((workout_id, payload))
 
     def schedule_workout(self, workout_id: int, date_str: str) -> dict[str, Any]:
         self.scheduled.append((workout_id, date_str))

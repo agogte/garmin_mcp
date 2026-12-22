@@ -118,6 +118,7 @@ Tokens and the dashboard cache stay in `~/.garmin_mcp` on your machine, mounted 
 | `get_daily_summary` | Steps, resting HR, stress, body battery, intensity minutes, and sleep score and stages for a day. |
 | `get_training_status` | Training status and load, VO2max, and training readiness (depends on your device). |
 | `create_workout` | Builds a structured workout (run, bike, swim, walk, hike) and saves it to your Garmin library. |
+| `update_workout` | Edits a workout's name, description or steps in place, and can schedule it in the same call. |
 | `schedule_workout` | Puts a workout on your Garmin calendar, from where it syncs to the watch. |
 | `list_workouts` / `get_workout` / `delete_workout` | Manage your workout library. |
 | `list_pacepro_plans` / `get_pacepro_plan` | Your PacePro race-pacing plans: goal time and pace, pacing strategy, and per-split targets (GPS points optional). |

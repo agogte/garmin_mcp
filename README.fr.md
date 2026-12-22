@@ -119,6 +119,7 @@ Les jetons et le cache du tableau de bord restent dans `~/.garmin_mcp` sur votre
 | `get_daily_summary` | Pas, FC au repos, stress, Body Battery, minutes d'intensité, score et phases de sommeil pour une journée. |
 | `get_training_status` | Statut et charge d'entraînement, VO2max et disposition à l'entraînement (selon votre appareil). |
 | `create_workout` | Crée une séance structurée (course, vélo, natation, marche, randonnée) et l'enregistre dans votre bibliothèque Garmin. |
+| `update_workout` | Modifie le nom, la description ou les étapes d'une séance existante, et peut la planifier dans la foulée. |
 | `schedule_workout` | Place une séance dans votre calendrier Garmin, d'où elle se synchronise sur la montre. |
 | `list_workouts` / `get_workout` / `delete_workout` | Gèrent votre bibliothèque de séances. |
 | `list_pacepro_plans` / `get_pacepro_plan` | Vos plans d'allure PacePro : temps et allure cibles, stratégie d'allure et objectifs par fraction (points GPS en option). |

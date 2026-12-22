@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+### Added
+- `update_workout`: edit an existing workout's name, description or steps in place, and optionally put it on the Garmin calendar in the same call. Days it is already scheduled on get the edited version.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added
@@ -43,6 +48,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Privacy guardrails: a Garmin-only network boundary, owner-only token storage, token-free tool output, and errors re-raised with readable messages.
 - Test suite (workout builder, MCP tools over an in-memory client, auth, privacy boundary), plus CI on Linux and macOS for Python 3.12–3.14, ruff, pyright and gitleaks.
 
-[Unreleased]: https://github.com/agogte/garmin_mcp/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/agogte/garmin_mcp/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/agogte/garmin_mcp/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/agogte/garmin_mcp/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/agogte/garmin_mcp/releases/tag/v1.0.0

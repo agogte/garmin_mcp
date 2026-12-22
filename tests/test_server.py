@@ -1,5 +1,7 @@
 from typing import Any
 
+from garminconnect import GarminConnectConnectionError
+
 from garmin_mcp import server
 from garmin_mcp.auth import NotLoggedIn
 
@@ -9,6 +11,7 @@ EXPECTED_TOOLS = {
     "get_daily_summary",
     "get_training_status",
     "create_workout",
+    "update_workout",
     "schedule_workout",
     "list_workouts",
     "get_workout",
@@ -109,6 +112,63 @@ async def test_invalid_workout_is_rejected_before_upload(mcp_client, fake_garmin
     )
     assert result.is_error
     assert fake_garmin.uploaded == []
+
+
+async def test_update_workout_changes_only_what_is_passed(mcp_client, fake_garmin):
+    result = payload(await mcp_client.call_tool("update_workout", {"workout_id": 9, "name": "6x1k"}))
+    assert result["status"] == "updated"
+    assert "scheduled_date" not in result
+    ((workout_id, sent),) = fake_garmin.updated
+    assert workout_id == 9
+    assert sent == {**fake_garmin.get_workout_by_id(9), "workoutName": "6x1k"}
+    assert fake_garmin.scheduled == []
+
+
+async def test_update_workout_replaces_steps_and_schedules_once(mcp_client, fake_garmin):
+    args = {
+        "workout_id": 9,
+        "steps": [{"type": "warmup", "duration_s": 600}, {"type": "interval", "duration_s": 1200}],
+        "schedule_date": "2026-10-20",
+    }
+    result = payload(await mcp_client.call_tool("update_workout", args))
+    assert result["estimated_duration_s"] == 1800
+    assert result["scheduled_date"] == "2026-10-20"
+    sent = fake_garmin.updated[0][1]
+    assert sent["workoutName"] == "5x1k"
+    assert sent["description"] == "track"
+    assert sent["estimatedDistanceInMeters"] is None
+    assert len(sent["workoutSegments"][0]["workoutSteps"]) == 2
+
+    again = payload(await mcp_client.call_tool("update_workout", args))
+    assert again["already_scheduled"] is True
+    assert fake_garmin.scheduled == [(9, "2026-10-20")]
+
+
+async def test_bad_workout_edit_changes_nothing(mcp_client, fake_garmin):
+    bad_edits: list[dict[str, Any]] = [
+        {},
+        {"schedule_date": "2026-10-20"},
+        {"name": " "},
+        {"steps": []},
+        {"name": "x", "schedule_date": "20 Oct"},
+        {"name": "x", "schedule_date": ""},
+    ]
+    for args in bad_edits:
+        assert (await mcp_client.call_tool("update_workout", {"workout_id": 9, **args})).is_error, args
+    assert fake_garmin.updated == []
+    assert fake_garmin.scheduled == []
+
+
+async def test_update_workout_reports_saved_edit_when_scheduling_fails(mcp_client, fake_garmin, monkeypatch):
+    def refuse(*_: Any) -> None:
+        raise GarminConnectConnectionError("calendar down")
+
+    monkeypatch.setattr(fake_garmin, "schedule_workout", refuse)
+    args = {"workout_id": 9, "name": "x", "schedule_date": "2026-10-20"}
+    result = payload(await mcp_client.call_tool("update_workout", args))
+    assert result["status"] == "updated"
+    assert "calendar down" in result["schedule_error"]
+    assert "scheduled_date" not in result
 
 
 async def test_workout_library(mcp_client, fake_garmin):
