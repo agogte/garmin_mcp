@@ -14,9 +14,9 @@ COPY web/ ./
 RUN npm run build
 
 # --- Python environment -------------------------------------------------------
-FROM ghcr.io/astral-sh/uv:0.11.31@sha256:ecd4de2f060c64bea0ff8ecb182ddf46ba3fcccdc8a60cfdbaf20d1a047d7437 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
-FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS build
+FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -30,7 +30,7 @@ COPY --from=ui /src/garmin_mcp/dashboard/static ./src/garmin_mcp/dashboard/stati
 RUN uv sync --locked --no-dev --no-editable
 
 # --- Runtime ------------------------------------------------------------------
-FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017
 LABEL org.opencontainers.image.title="garmin-mcp" \
       org.opencontainers.image.description="Local-first Garmin Connect MCP server and analytics dashboard" \
       org.opencontainers.image.source="https://github.com/agogte/garmin_mcp" \
